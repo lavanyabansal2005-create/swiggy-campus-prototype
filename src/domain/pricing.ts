@@ -1,7 +1,6 @@
 import type { CartItem, FulfillmentMode, HostelPool, PoolStatus } from '../types/campus';
 
-export const STANDARD_DELIVERY_PAISE = 3000; // ₹30 regular delivery
-export const HOSTEL_POOL_BONUS_PAISE = 3000; // ₹30 extra discount when 3/3 pool threshold met
+export const STANDARD_DELIVERY_PAISE = 2000; // ₹20 normal delivery fee, waived only when a pool reaches 3/3
 export const PLATFORM_FEE_PAISE = 1000; // ₹10
 export const REWARD_POINTS_PER_ORDER = 20;
 export const REFERRAL_BONUS_POINTS = 50;
@@ -15,8 +14,7 @@ export interface BillBreakdown {
   itemDealSavingsPaise: number;
   deliveryFeePaise: number;
   poolFreeDeliverySavingPaise: number;
-  poolBonusDiscountPaise: number;
-  potentialPoolBonusPaise: number;
+  potentialPoolSavingPaise: number;
   pickupSavingPaise: number;
   platformFeePaise: number;
   rewardDiscountPaise: number;
@@ -41,7 +39,7 @@ export function formatCountdown(totalSeconds: number): string {
 }
 
 export function getPoolParticipantCount(pool: HostelPool): number {
-  return pool.baseParticipants + (pool.userJoined ? 1 : 0);
+  return Math.min(pool.targetParticipants, pool.baseParticipants + (pool.userJoined ? 1 : 0));
 }
 
 export function isPoolThresholdMet(pool: HostelPool): boolean {
@@ -79,7 +77,7 @@ export function addSyntheticPeerToPool(pool: HostelPool, count = 1): HostelPool 
   const nextBase = Math.min(maxPeers, pool.baseParticipants + count);
   const nextHandles = [...pool.peerHandles];
   for (let i = pool.baseParticipants + 1; i <= nextBase; i += 1) {
-    nextHandles.push(`${pool.hostelZone.split('·')[0].trim()} peer #${i}`);
+    nextHandles.push(`Hostelmate #${i}`);
   }
   const updated: HostelPool = {
     ...pool,
@@ -131,8 +129,7 @@ export function calculateBill(params: {
 
   let deliveryFeePaise = 0;
   let poolFreeDeliverySavingPaise = 0;
-  let poolBonusDiscountPaise = 0;
-  let potentialPoolBonusPaise = 0;
+  let potentialPoolSavingPaise = 0;
   let pickupSavingPaise = 0;
   let poolThresholdMet = false;
 
@@ -141,29 +138,25 @@ export function calculateBill(params: {
       deliveryFeePaise = 0;
       pickupSavingPaise = STANDARD_DELIVERY_PAISE;
     } else if (fulfillment === 'pool' && pool) {
-      // NEW RULE: Hostel Pool gives FREE DELIVERY (₹0) by default regardless of participant count!
-      deliveryFeePaise = pool.pooledDeliveryPaise; // ₹0
-      poolFreeDeliverySavingPaise = Math.max(0, pool.standardDeliveryPaise - pool.pooledDeliveryPaise);
-
-      // Additional ₹30 Pool Bonus Discount unlocks when targetParticipants (3/3) join!
+      // Delivery is free only once the pool is full (3/3). Until then the bill shows the normal fee.
       poolThresholdMet = isPoolThresholdMet(pool);
       if (poolThresholdMet) {
-        poolBonusDiscountPaise = Math.min(pool.bonusDiscountPaise, subtotalPaise);
-      } else if (pool.status !== 'expired') {
-        potentialPoolBonusPaise = pool.bonusDiscountPaise;
+        poolFreeDeliverySavingPaise = STANDARD_DELIVERY_PAISE;
+      } else {
+        deliveryFeePaise = STANDARD_DELIVERY_PAISE;
+        if (pool.status !== 'expired') potentialPoolSavingPaise = STANDARD_DELIVERY_PAISE;
       }
     } else {
       deliveryFeePaise = hasFreeDeliveryPromo && subtotalPaise >= 14900 ? 0 : STANDARD_DELIVERY_PAISE;
     }
   }
 
-  const afterPoolSubtotal = Math.max(0, subtotalPaise - poolBonusDiscountPaise);
   const canRedeem = itemCount > 0 && redeemRewards && rewardBalance >= REWARD_REDEEM_THRESHOLD;
-  const rewardDiscountPaise = canRedeem ? Math.min(REWARD_REDEEM_VALUE_PAISE, afterPoolSubtotal) : 0;
-  const totalPaise = Math.max(0, afterPoolSubtotal - rewardDiscountPaise + deliveryFeePaise + platformFeePaise);
+  const rewardDiscountPaise = canRedeem ? Math.min(REWARD_REDEEM_VALUE_PAISE, subtotalPaise) : 0;
+  const totalPaise = Math.max(0, subtotalPaise - rewardDiscountPaise + deliveryFeePaise + platformFeePaise);
 
   const totalDisplayedSavingsPaise =
-    itemDealSavingsPaise + poolFreeDeliverySavingPaise + poolBonusDiscountPaise + pickupSavingPaise + rewardDiscountPaise;
+    itemDealSavingsPaise + poolFreeDeliverySavingPaise + pickupSavingPaise + rewardDiscountPaise;
 
   return {
     itemCount,
@@ -172,8 +165,7 @@ export function calculateBill(params: {
     itemDealSavingsPaise,
     deliveryFeePaise,
     poolFreeDeliverySavingPaise,
-    poolBonusDiscountPaise,
-    potentialPoolBonusPaise,
+    potentialPoolSavingPaise,
     pickupSavingPaise,
     platformFeePaise,
     rewardDiscountPaise,

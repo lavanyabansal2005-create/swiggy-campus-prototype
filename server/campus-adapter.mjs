@@ -12,13 +12,12 @@ export async function withCampusFixtures(use) {
     async function call(name, args = {}) {
       const result = await client.callTool({ name, arguments: args });
       const [document] = result.content ?? [];
-      if (result.isError || document?.type !== 'text') throw new Error(`Fixture call failed: ${name}`);
+      if (result.isError || document?.type !== 'text') throw new Error(`Simulated tool call failed: ${name}`);
       return JSON.parse(document.text);
     }
 
     return await use({
-      status: () => call('campus_fixture_status'),
-      catalog: domain => call('campus_fixture_catalog', { domain }),
+      call,
       listTools: async () => (await client.listTools()).tools.map(tool => tool.name),
     });
   } finally {

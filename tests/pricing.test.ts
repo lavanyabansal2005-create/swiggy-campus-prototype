@@ -12,105 +12,73 @@ import {
   splitAmountEvenly,
 } from '../src/domain/pricing';
 
-describe('Campus integer-paise pricing & Hostel Pool (Free Delivery Default + Extra ₹30 Discount at 3/3)', () => {
+describe('Campus integer-paise pricing & Hostel Pool (₹20 fee, free only at 3/3)', () => {
   const pizzaVendor = VENDORS.find(v => v.id === 'block-pizza')!;
   const margherita = pizzaVendor.items.find(i => i.id === 'bp-margherita')!;
   const initialPool = INITIAL_HOSTEL_POOLS[0];
-
-  it('computes standard delivery total accurately (₹129 + ₹30 delivery + ₹10 fee = ₹169)', () => {
-    const standardBill = calculateBill({
+  const billFor = (overrides: Partial<Parameters<typeof calculateBill>[0]> = {}) =>
+    calculateBill({
       items: [{ key: 'bp-margherita::base', item: margherita, quantity: 1 }],
-      fulfillment: 'delivery',
+      fulfillment: 'pool',
       pool: initialPool,
       redeemRewards: false,
       rewardBalance: 100,
-      hasFreeDeliveryPromo: false,
+      ...overrides,
     });
 
-    expect(standardBill.listSubtotalPaise).toBe(14900);
-    expect(standardBill.subtotalPaise).toBe(12900);
-    expect(standardBill.deliveryFeePaise).toBe(3000);
-    expect(standardBill.platformFeePaise).toBe(1000);
-    expect(standardBill.totalPaise).toBe(16900);
-    expect(formatRupees(standardBill.totalPaise)).toBe('₹169');
+  it('charges the ₹20 normal fee outside a pool (₹129 + ₹20 delivery + ₹10 fee = ₹159)', () => {
+    const bill = billFor({ fulfillment: 'delivery' });
+    expect(bill.subtotalPaise).toBe(12900);
+    expect(bill.deliveryFeePaise).toBe(2000);
+    expect(bill.platformFeePaise).toBe(1000);
+    expect(formatRupees(bill.totalPaise)).toBe('₹159');
   });
 
-  it('grants FREE DELIVERY by default at 2/3 AND unlocks extra ₹30 Pool Discount strictly at 3/3', () => {
-    // Starts at 1/3 -> user joins -> 2/3 (free delivery unlocked, 1 more needed for ₹30 extra discount)
+  it('keeps the ₹20 fee at 2/3 and makes delivery free, with no other discount, at 3/3', () => {
     const joinedOnce = joinPoolOnce(initialPool);
     expect(getPoolParticipantCount(joinedOnce)).toBe(2);
     expect(joinedOnce.status).toBe('joined_pending');
+    expect(getPoolParticipantCount(joinPoolOnce(joinedOnce))).toBe(2);
 
-    // Duplicate join guard: user still counts once
-    const joinedTwice = joinPoolOnce(joinedOnce);
-    expect(getPoolParticipantCount(joinedTwice)).toBe(2);
+    const pending = billFor({ pool: joinedOnce });
+    expect(pending.poolThresholdMet).toBe(false);
+    expect(pending.deliveryFeePaise).toBe(2000);
+    expect(pending.potentialPoolSavingPaise).toBe(2000);
+    expect(pending.poolFreeDeliverySavingPaise).toBe(0);
+    expect(pending.totalPaise).toBe(15900);
 
-    // At 2/3: delivery fee is ALREADY ₹0 (FREE), bonus discount is pending (₹30 potential)
-    const pendingBill = calculateBill({
-      items: [{ key: 'bp-margherita::base', item: margherita, quantity: 1 }],
-      fulfillment: 'pool',
-      pool: joinedOnce,
-      redeemRewards: false,
-      rewardBalance: 100,
-    });
-    expect(pendingBill.deliveryFeePaise).toBe(0);
-    expect(pendingBill.poolFreeDeliverySavingPaise).toBe(3000);
-    expect(pendingBill.poolThresholdMet).toBe(false);
-    expect(pendingBill.poolBonusDiscountPaise).toBe(0);
-    expect(pendingBill.potentialPoolBonusPaise).toBe(3000);
-    expect(pendingBill.totalPaise).toBe(13900); // ₹129 + ₹0 delivery + ₹10 fee
-    expect(pendingBill.totalDisplayedSavingsPaise).toBe(5000); // ₹20 deal + ₹30 Free Delivery
-
-    // 3rd student joins -> 3/3 threshold met -> FREE DELIVERY + EXTRA ₹30 POOL DISCOUNT!
     const metPool = addSyntheticPeerToPool(joinedOnce, 1);
-    expect(getPoolParticipantCount(metPool)).toBe(3);
-    expect(isPoolThresholdMet(metPool)).toBe(true);
     expect(metPool.status).toBe('threshold_met');
+    expect(isPoolThresholdMet(metPool)).toBe(true);
 
-    const fullPoolBill = calculateBill({
-      items: [{ key: 'bp-margherita::base', item: margherita, quantity: 1 }],
-      fulfillment: 'pool',
-      pool: metPool,
-      redeemRewards: false,
-      rewardBalance: 100,
-    });
-    expect(fullPoolBill.deliveryFeePaise).toBe(0);
-    expect(fullPoolBill.poolBonusDiscountPaise).toBe(3000);
-    expect(fullPoolBill.totalPaise).toBe(10900); // ₹129 - ₹30 bonus + ₹0 delivery + ₹10 fee
-    expect(fullPoolBill.totalDisplayedSavingsPaise).toBe(8000); // ₹20 deal + ₹30 delivery + ₹30 pool bonus
+    const full = billFor({ pool: metPool });
+    expect(full.deliveryFeePaise).toBe(0);
+    expect(full.potentialPoolSavingPaise).toBe(0);
+    expect(full.totalPaise).toBe(13900);
+    expect(full.totalDisplayedSavingsPaise).toBe(4000); // ₹20 item deal + ₹20 delivery
   });
 
-  it('keeps FREE delivery even if pool window closes without hitting 3/3 (bonus discount stays ₹0)', () => {
+  it('never gives free delivery when the pool closes short', () => {
     expect(formatCountdown(500)).toBe('08:20');
-    const expired = advancePoolClock(initialPool, 600);
-    expect(expired.cutoffSecondsRemaining).toBe(0);
+    const expired = advancePoolClock(joinPoolOnce(initialPool), 600);
     expect(expired.status).toBe('expired');
-    expect(isPoolThresholdMet(expired)).toBe(false);
 
-    const expiredBill = calculateBill({
-      items: [{ key: 'bp-margherita::base', item: margherita, quantity: 1 }],
-      fulfillment: 'pool',
-      pool: expired,
-      redeemRewards: false,
-      rewardBalance: 100,
-    });
-    expect(expiredBill.deliveryFeePaise).toBe(0);
-    expect(expiredBill.poolBonusDiscountPaise).toBe(0);
-    expect(expiredBill.totalPaise).toBe(13900);
+    const bill = billFor({ pool: expired });
+    expect(bill.deliveryFeePaise).toBe(2000);
+    expect(bill.potentialPoolSavingPaise).toBe(0);
+    expect(bill.totalPaise).toBe(15900);
   });
 
-  it('stacks Campus Rewards (100 pts = ₹10) cleanly with Hostel Pool bonus without going negative', () => {
+  it('never counts more students than the pool holds', () => {
+    const filledByOthers = addSyntheticPeerToPool(initialPool, 3);
+    expect(getPoolParticipantCount(joinPoolOnce(filledByOthers))).toBe(3);
+  });
+
+  it('stacks Campus Rewards (100 pts = ₹10) with free pool delivery', () => {
     const metPool = addSyntheticPeerToPool(joinPoolOnce(initialPool), 1);
-    const redeemed = calculateBill({
-      items: [{ key: 'bp-margherita::base', item: margherita, quantity: 1 }],
-      fulfillment: 'pool',
-      pool: metPool,
-      redeemRewards: true,
-      rewardBalance: 100,
-    });
-    expect(redeemed.poolBonusDiscountPaise).toBe(3000);
+    const redeemed = billFor({ pool: metPool, redeemRewards: true });
     expect(redeemed.rewardDiscountPaise).toBe(1000);
-    expect(redeemed.totalPaise).toBe(9900); // ₹129 - ₹30 pool - ₹10 rewards + ₹0 delivery + ₹10 fee
+    expect(redeemed.totalPaise).toBe(12900);
   });
 
   it('splits totals deterministically across participants with zero paise loss', () => {

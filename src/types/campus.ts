@@ -16,7 +16,7 @@ export type PoolStatus =
   | 'completed'
   | 'expired';
 
-export type OrderStatus = 'placed' | 'preparing' | 'ready' | 'completed';
+export type OrderStatus = 'placed' | 'preparing' | 'ready' | 'completed' | 'cancelled';
 
 export type DietType = 'veg' | 'non-veg';
 
@@ -98,13 +98,10 @@ export interface HostelPool {
   vendorName: string;
   hostelZone: string;
   dropPoint: string;
-  targetParticipants: number; // e.g., 3 students for extra ₹30 discount
+  targetParticipants: number; // 3 students unlock free delivery
   baseParticipants: number; // synthetic peers already in pool
   userJoined: boolean;
   cutoffSecondsRemaining: number;
-  standardDeliveryPaise: number; // ₹30 regular delivery (ALWAYS waived to ₹0 in pool!)
-  pooledDeliveryPaise: number; // ₹0 by default in Hostel Pool
-  bonusDiscountPaise: number; // ₹30 extra discount unlocked when targetParticipants (3/3) join
   status: PoolStatus;
   peerHandles: string[];
 }
@@ -158,10 +155,10 @@ export interface SimulatedOrder {
   pickupCode?: string;
   poolId?: string;
   poolThresholdMet?: boolean;
+  awaitingPool?: boolean; // placed before the pool filled: nothing is charged or cooked yet
   subtotalPaise: number;
   itemSavingsPaise: number;
   deliveryFeePaise: number;
-  poolBonusDiscountPaise?: number;
   platformFeePaise: number;
   rewardDiscountPaise: number;
   totalPaise: number;
@@ -237,12 +234,8 @@ export interface StudyBooking {
   bookingCode: string;
 }
 
-export interface McpReceipt {
-  source: 'local-mcp-stdio' | 'deterministic-offline-fallback';
-  mode: string;
-  transactions: boolean;
+export interface SimulatedToolResult {
   tool: string;
-  domain?: string;
+  domain: string;
   summary: string;
-  timestamp: string;
 }

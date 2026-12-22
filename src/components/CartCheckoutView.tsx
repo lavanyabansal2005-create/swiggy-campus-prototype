@@ -21,9 +21,11 @@ import {
   formatRupees,
   getCartEntryAddonPaise,
   getPoolParticipantCount,
+  isPoolThresholdMet,
   REWARD_REDEEM_THRESHOLD,
   REWARD_REDEEM_VALUE_PAISE,
   splitAmountEvenly,
+  STANDARD_DELIVERY_PAISE,
 } from '../domain/pricing';
 import type {
   CampusStudentContext,
@@ -34,6 +36,10 @@ import type {
   Vendor,
 } from '../types/campus';
 import { FssaiMark } from './SwiggyPrimitives';
+import { UnfilledPoolChoice } from './UnfilledPoolChoice';
+
+// Campus Split is a Phase 2 idea in the case: launch pools are "order together, pay alone".
+const SHOW_SPLIT_BILL: boolean = false;
 
 interface CartCheckoutViewProps {
   vendor: Vendor | null;
@@ -99,7 +105,7 @@ export function CartCheckoutView({
   const poolCount = pool ? getPoolParticipantCount(pool) : 0;
   const poolRemaining = pool ? Math.max(0, pool.targetParticipants - poolCount) : 0;
   const poolExpired = fulfillment === 'pool' && pool?.status === 'expired';
-  const poolPendingBonus = fulfillment === 'pool' && pool && !bill.poolThresholdMet && !poolExpired;
+  const poolPending = fulfillment === 'pool' && pool && !bill.poolThresholdMet && !poolExpired;
 
   const activeSplitPeers = SPLIT_PEERS.slice(0, splitCount);
   const splitShares = splitAmountEvenly(bill.totalPaise, activeSplitPeers.length);
@@ -139,7 +145,7 @@ export function CartCheckoutView({
           <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
             {fulfillment === 'pickup'
               ? `Collect at ${vendor.pickupCounter ?? vendor.locality}`
-              : `${student.hostelZone} · ${student.dropPoint.replace(/^Gandhi Bhawan\s+/i, '').replace(/^Krishna Gate\s+/i, 'Gate ').replace(/^Meera Gate\s+/i, 'Gate ').replace(/^Vyas\s+/i, '')}`}
+              : `${student.hostelZone} · ${student.dropPoint}`}
           </div>
         </div>
       </header>
@@ -170,11 +176,7 @@ export function CartCheckoutView({
           <Sparkles size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
           <span className="tabular">
             {formatRupees(bill.totalDisplayedSavingsPaise)} saved on this order
-            {bill.poolBonusDiscountPaise > 0
-              ? ` (Free delivery + ${formatRupees(bill.poolBonusDiscountPaise)} Pool discount)`
-              : bill.poolFreeDeliverySavingPaise > 0
-                ? ' (includes Free Hostel Pool delivery)'
-                : ''}
+            {bill.poolFreeDeliverySavingPaise > 0 ? ' (includes free Hostel Pool delivery)' : ''}
           </span>
         </div>
       )}
@@ -195,7 +197,7 @@ export function CartCheckoutView({
                 Hostel Pool
               </span>
               <span className="fulfillment-opt-sub tabular">
-                {bill.poolThresholdMet ? 'Free + ₹30 off' : 'Free delivery'}
+                {pool.status === 'expired' ? 'Closed' : isPoolThresholdMet(pool) ? 'Free delivery' : `Free at ${pool.targetParticipants}/${pool.targetParticipants}`}
               </span>
             </button>
           )}
@@ -222,7 +224,7 @@ export function CartCheckoutView({
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <Truck size={12} aria-hidden="true" />
-                Gate Drop
+                Hostel gate
               </span>
               <span className="fulfillment-opt-sub" style={{ color: 'var(--ink-secondary)' }}>
                 {vendor.etaMins}
@@ -231,7 +233,7 @@ export function CartCheckoutView({
           )}
         </div>
 
-        {/* Hostel Pool Status Card (FREE delivery always unlocked; Extra ₹30 off at 3/3!) */}
+        {/* Hostel Pool Status Card (delivery is free only at 3/3) */}
         {fulfillment === 'pool' && pool && (
           <div
             style={{
@@ -250,15 +252,15 @@ export function CartCheckoutView({
                   gap: 5,
                   fontSize: 11.5,
                   fontWeight: 800,
-                  color: 'var(--rating-mint-text)',
+                  color: bill.poolThresholdMet ? 'var(--rating-mint-text)' : 'var(--brand-orange-dark)',
                   background: '#ffffff',
-                  border: '1px solid #b5e8cb',
+                  border: `1px solid ${bill.poolThresholdMet ? '#b5e8cb' : 'var(--brand-orange-border)'}`,
                   padding: '2px 8px',
                   borderRadius: 999,
                 }}
               >
-                <CheckCircle2 size={12} aria-hidden="true" />
-                Free delivery unlocked
+                {bill.poolThresholdMet ? <CheckCircle2 size={12} aria-hidden="true" /> : <Users size={12} aria-hidden="true" />}
+                {bill.poolThresholdMet ? 'Free delivery unlocked' : poolExpired ? 'Pool closed' : `Free delivery at ${pool.targetParticipants}/${pool.targetParticipants}`}
               </span>
               <span className="pool-timer-badge" style={{ fontSize: 11 }}>
                 <Clock size={11} aria-hidden="true" />
@@ -268,10 +270,10 @@ export function CartCheckoutView({
 
             <div style={{ marginTop: 8, fontSize: 13, fontWeight: 800, color: 'var(--ink-primary)' }}>
               {bill.poolThresholdMet
-                ? `3/3 Hostel Pool complete — Extra ${formatRupees(pool.bonusDiscountPaise)} off unlocked!`
+                ? '3/3 Hostel Pool complete — delivery is free'
                 : poolExpired
-                  ? `Free delivery stays ₹0 (${poolCount}/${pool.targetParticipants} joined)`
-                  : `${poolCount}/${pool.targetParticipants} joined · ${poolRemaining} more ${poolRemaining === 1 ? 'person' : 'people'} needed for Extra ${formatRupees(pool.bonusDiscountPaise)} off`}
+                  ? `Pool closed with ${poolCount} of ${pool.targetParticipants}`
+                  : `${poolCount}/${pool.targetParticipants} joined · ${poolRemaining} more ${poolRemaining === 1 ? 'person' : 'people'} needed for free delivery`}
             </div>
 
             <div className="pool-progress-track" style={{ marginTop: 7 }}>
@@ -283,14 +285,15 @@ export function CartCheckoutView({
 
             {bill.poolThresholdMet && (
               <p style={{ margin: '7px 0 0', fontSize: 12, color: 'var(--rating-mint-text)', fontWeight: 600 }}>
-                ₹0 delivery + Extra {formatRupees(pool.bonusDiscountPaise)} Pool bonus applied. Shared handoff at {student.dropPoint}.
+                You pay only for your own order. Shared handoff at the hostel gate.
               </p>
             )}
 
-            {poolPendingBonus && (
+            {poolPending && (
               <div style={{ marginTop: 8 }}>
                 <p style={{ margin: '0 0 8px', fontSize: 12, color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
-                  Your delivery fee is already <strong>free</strong>. When {pool.targetParticipants} hostelmates pool from {vendor.name}, everyone unlocks an extra <strong>{formatRupees(pool.bonusDiscountPaise)} off</strong>.
+                  You are not charged until the pool closes. If fewer than {pool.targetParticipants} join, you choose: pay the normal{' '}
+                  <strong>{formatRupees(STANDARD_DELIVERY_PAISE)}</strong> fee or <strong>cancel for free</strong>.
                 </p>
                 <button
                   type="button"
@@ -299,15 +302,16 @@ export function CartCheckoutView({
                   onClick={() => onSimulatePoolFill(pool.id)}
                 >
                   <UserPlus size={14} aria-hidden="true" />
-                  <span>Add {poolRemaining} hostelmate · Unlock ₹30 off</span>
+                  <span>Invite {poolRemaining} {poolRemaining === 1 ? 'hostelmate' : 'hostelmates'} · Get free delivery</span>
                 </button>
               </div>
             )}
 
             {poolExpired && (
-              <p style={{ margin: '7px 0 0', fontSize: 12, color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
-                Group bonus window closed before 3 joined, so the extra ₹30 discount is unavailable — your <strong>FREE delivery</strong> remains active!
-              </p>
+              <UnfilledPoolChoice
+                onPayNormalFee={() => onSelectFulfillment('delivery')}
+                onCancelFree={onClearCart}
+              />
             )}
           </div>
         )}
@@ -342,12 +346,12 @@ export function CartCheckoutView({
           </div>
         )}
 
-        {/* Gate Drop Handoff Instructions */}
+        {/* Hostel Gate Handoff Instructions */}
         {fulfillment === 'delivery' && (
           <div style={{ marginTop: 10, display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12, color: 'var(--ink-secondary)' }}>
             <MapPin size={15} color="#C93E00" style={{ flexShrink: 0, marginTop: 1 }} aria-hidden="true" />
             <span>
-              Approved campus drop at <strong>{student.dropPoint}</strong>. Delivery partner hands off at the hostel gate common area.
+              Delivery partner hands off at the <strong>hostel gate</strong> for {student.hostelZone}.
             </span>
           </div>
         )}
@@ -442,7 +446,7 @@ export function CartCheckoutView({
       </section>
 
       {/* Split Bill Card */}
-      <section className="grouped-card" aria-label="Split bill with campus friends">
+      {SHOW_SPLIT_BILL && <section className="grouped-card" aria-label="Split bill with campus friends">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <div>
             <div style={{ fontSize: 13.5, fontWeight: 800 }}>Split Bill with Friends</div>
@@ -530,7 +534,7 @@ export function CartCheckoutView({
             </div>
           </div>
         )}
-      </section>
+      </section>}
 
       {/* Bill Details */}
       <section className="grouped-card" aria-label="Bill details">
@@ -557,14 +561,14 @@ export function CartCheckoutView({
             {fulfillment === 'pickup'
               ? 'Pickup fee'
               : fulfillment === 'pool'
-                ? 'Hostel Pool delivery (Free by default)'
-                : 'Campus Gate delivery fee'}
+                ? 'Hostel Pool delivery'
+                : 'Hostel gate delivery fee'}
           </span>
           <span className="tabular" style={{ fontWeight: 700, color: bill.deliveryFeePaise === 0 ? 'var(--rating-mint-text)' : 'var(--ink-primary)' }}>
             {bill.deliveryFeePaise === 0 ? (
               <>
                 <span className="price-strike" style={{ marginRight: 6 }}>
-                  ₹30
+                  {formatRupees(STANDARD_DELIVERY_PAISE)}
                 </span>
                 FREE
               </>
@@ -574,18 +578,11 @@ export function CartCheckoutView({
           </span>
         </div>
 
-        {fulfillment === 'pool' && pool && bill.poolBonusDiscountPaise > 0 && (
-          <div className="bill-row" style={{ color: 'var(--rating-mint-text)', fontWeight: 700 }}>
-            <span>Hostel Pool extra discount (3/3 joined)</span>
-            <span className="tabular">−{formatRupees(bill.poolBonusDiscountPaise)}</span>
-          </div>
-        )}
-
-        {fulfillment === 'pool' && pool && bill.potentialPoolBonusPaise > 0 && (
+        {fulfillment === 'pool' && pool && bill.potentialPoolSavingPaise > 0 && (
           <div className="bill-row" style={{ color: 'var(--brand-orange-dark)', fontWeight: 600 }}>
-            <span>Hostel Pool extra discount ({poolCount}/{pool.targetParticipants})</span>
+            <span>If {pool.targetParticipants} join ({poolCount}/{pool.targetParticipants} so far)</span>
             <span className="tabular">
-              {poolRemaining} more for −{formatRupees(bill.potentialPoolBonusPaise)}
+              −{formatRupees(bill.potentialPoolSavingPaise)}
             </span>
           </div>
         )}
@@ -613,14 +610,14 @@ export function CartCheckoutView({
             {formatRupees(bill.totalPaise)}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--ink-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }}>
-            Total to pay
+            {poolPending ? `${formatRupees(bill.totalPaise - bill.potentialPoolSavingPaise)} if ${pool.targetParticipants} join` : 'Total to pay'}
           </div>
         </div>
         <button
           type="button"
           className="primary-cta-btn"
           style={{ whiteSpace: 'nowrap' }}
-          disabled={festInvalidated}
+          disabled={festInvalidated || poolExpired}
           onClick={() =>
             onPlaceSimulatedOrder(
               splitEnabled

@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { withCampusFixtures } from '../server/campus-adapter.mjs';
+import { simulatedTools } from '../server/fixtures.mjs';
 
 await withCampusFixtures(async adapter => {
-  const tools = (await adapter.listTools()).sort();
-  assert.deepEqual(tools, ['campus_fixture_catalog', 'campus_fixture_status']);
-  const status = await adapter.status();
-  assert.equal(status.mode, 'local-fixture');
-  assert.equal(status.transactions, false);
-  const domains = ['food', 'instamart', 'dineout', 'scenes'];
-  const catalogs = await Promise.all(domains.map(domain => adapter.catalog(domain)));
-  assert.deepEqual(catalogs.map(catalog => catalog.domain), domains);
-  await assert.rejects(adapter.catalog('unknown'));
-  console.log(JSON.stringify({ tools, status, fixtureDomainsExercised: domains, invalidDomainRejected: true }, null, 2));
+  const tools = await adapter.listTools();
+  assert.deepEqual([...tools].sort(), simulatedTools.map(tool => tool.name).sort());
+  for (const tool of tools) {
+    const result = await adapter.call(tool);
+    assert.equal(result.tool, tool);
+    assert.equal(result.simulated, true);
+  }
+  await assert.rejects(adapter.call('unknown'));
+  console.log(JSON.stringify({ simulatedTools: tools, unknownToolRejected: true }, null, 2));
 });

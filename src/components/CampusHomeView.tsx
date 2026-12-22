@@ -18,7 +18,8 @@ import {
   Utensils,
 } from 'lucide-react';
 import { useState } from 'react';
-import { formatCountdown, formatRupees, getPoolParticipantCount, isPoolThresholdMet } from '../domain/pricing';
+import { getCampus } from '../data/fixtures';
+import { formatCountdown, formatRupees, getPoolParticipantCount, isPoolThresholdMet, STANDARD_DELIVERY_PAISE } from '../domain/pricing';
 import type {
   CampusStudentContext,
   CartItem,
@@ -86,7 +87,7 @@ export function CampusHomeView({
   const poolTarget = primaryPool?.targetParticipants ?? 3;
   const poolMet = primaryPool ? isPoolThresholdMet(primaryPool) : false;
   const poolPct = primaryPool ? Math.min(100, Math.round((poolCount / poolTarget) * 100)) : 0;
-  const remainingForBonus = Math.max(0, poolTarget - poolCount);
+  const remainingToFill = Math.max(0, poolTarget - poolCount);
 
   const festVendors = scenario === 'fest' ? vendors.filter(v => v.isFestVendor) : [];
   const campusVendors = vendors
@@ -112,8 +113,7 @@ export function CampusHomeView({
   const getQtyInCart = (itemId: string) =>
     cart.filter(entry => entry.item.id === itemId).reduce((sum, e) => sum + e.quantity, 0);
 
-  // Clean non-duplicate drop subtitle (F-11 fix)
-  const shortDrop = student.dropPoint.replace(/^Gandhi Bhawan\s+/i, '').replace(/^Krishna Gate\s+/i, 'Gate ');
+  const festName = getCampus(student.campusId).festName;
 
   return (
     <div>
@@ -126,7 +126,7 @@ export function CampusHomeView({
               <ChevronDown size={15} color="#1B1E24" aria-hidden="true" />
             </span>
             <span className="location-sub">
-              {student.hostelZone} · {shortDrop}
+              {student.hostelZone} · {student.dropPoint}
             </span>
           </button>
 
@@ -217,14 +217,14 @@ export function CampusHomeView({
                 }}
               >
                 <Sparkles size={12} aria-hidden="true" />
-                Oasis Fest Mode · Live
+                {festName} Fest Mode · Live
               </span>
               <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}>
-                Rotunda &amp; FD-II
+                Main Stage
               </span>
             </div>
             <h1 style={{ margin: '2px 0 0', fontSize: 18, fontWeight: 700, letterSpacing: '-0.02em' }}>
-              Skip the stall queue at Oasis
+              Skip the stall queue at {festName}
             </h1>
             <p style={{ margin: 0, fontSize: 12.5, color: 'rgba(255,255,255,0.88)', lineHeight: 1.4 }}>
               Order ahead from {festVendors.length} live pop-up stalls and collect with your counter code.
@@ -278,13 +278,13 @@ export function CampusHomeView({
           aria-label="Active Hostel Pool"
         >
           <div className="pool-card-topbar">
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, color: 'var(--rating-mint-text)' }}>
-              <CheckCircle2 size={14} aria-hidden="true" />
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, color: poolMet ? 'var(--rating-mint-text)' : 'var(--brand-orange-dark)' }}>
+              {poolMet ? <CheckCircle2 size={14} aria-hidden="true" /> : <Users size={14} aria-hidden="true" />}
               {primaryPool.status === 'expired'
-                ? 'Free delivery active'
+                ? 'Pool closed'
                 : poolMet
-                  ? 'Free delivery + ₹30 off unlocked'
-                  : 'Free delivery unlocked'}
+                  ? 'Free delivery unlocked'
+                  : `Free delivery at ${poolTarget}/${poolTarget}`}
             </span>
             <span className="pool-timer-badge" title={`Pool closes in ${formatCountdown(primaryPool.cutoffSecondsRemaining)}`}>
               <Clock size={11} aria-hidden="true" />
@@ -294,14 +294,14 @@ export function CampusHomeView({
 
           <div className="pool-card-body">
             <h2 className="pool-title">
-              {primaryPool.vendorName} → {student.dropPoint}
+              {primaryPool.vendorName} → {student.hostelZone} gate
             </h2>
             <p className="pool-sub">
               {primaryPool.status === 'expired'
-                ? 'Hostel Pool still gives you ₹0 free delivery on this restaurant.'
+                ? `Closed with ${poolCount} of ${poolTarget}. Normal ${formatRupees(STANDARD_DELIVERY_PAISE)} delivery applies.`
                 : poolMet
-                  ? `All ${poolTarget}/${poolTarget} students joined · ₹0 delivery + extra ₹30 off applied.`
-                  : `₹0 delivery by default · Pool with ${poolTarget} hostelmates for an extra ₹30 off.`}
+                  ? `All ${poolTarget} students joined · ₹0 delivery, everyone pays for their own order.`
+                  : `Order together, pay alone. Delivery is free when ${poolTarget} hostelmates join.`}
             </p>
 
             <div
@@ -310,7 +310,7 @@ export function CampusHomeView({
               aria-valuenow={poolCount}
               aria-valuemin={0}
               aria-valuemax={poolTarget}
-              aria-label="Hostel Pool bonus discount progress"
+              aria-label="Hostel Pool progress"
             >
               <div className={`pool-progress-fill${poolMet ? ' met' : ''}`} style={{ width: `${poolPct}%` }} />
             </div>
@@ -332,8 +332,10 @@ export function CampusHomeView({
                 </div>
                 <div style={{ fontSize: 11.5, fontWeight: 600, color: poolMet ? 'var(--rating-mint-text)' : 'var(--brand-orange-dark)', marginTop: 2 }}>
                   {poolMet
-                    ? `Shared rider to ${shortDrop} · Extra ₹30 applied`
-                    : `${remainingForBonus} more ${remainingForBonus === 1 ? 'person' : 'people'} for extra ₹30 off`}
+                    ? 'One shared rider to the hostel gate'
+                    : primaryPool.status === 'expired'
+                      ? 'This pool did not fill'
+                      : `${remainingToFill} more ${remainingToFill === 1 ? 'person' : 'people'} for free delivery`}
                 </div>
               </div>
 
@@ -610,7 +612,7 @@ export function CampusHomeView({
                 Refer hostelmates · Earn +50 pts each
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--brand-orange-dark)' }}>
-                Share your BITS Pilani invite code &amp; unlock bonus rewards
+                Share your {student.campusName} invite code &amp; unlock bonus rewards
               </div>
             </div>
           </div>

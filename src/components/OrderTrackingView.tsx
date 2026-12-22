@@ -1,9 +1,14 @@
-import { ArrowLeft, Award, Check, ChevronRight, Clock, MapPin, PackageCheck, Store, Users } from 'lucide-react';
-import { formatRupees, REWARD_POINTS_PER_ORDER } from '../domain/pricing';
-import type { OrderStatus, SimulatedOrder } from '../types/campus';
+import { ArrowLeft, Award, Check, ChevronRight, Clock, MapPin, PackageCheck, Store, UserPlus, Users } from 'lucide-react';
+import { formatCountdown, formatRupees, getPoolParticipantCount, REWARD_POINTS_PER_ORDER } from '../domain/pricing';
+import type { HostelPool, OrderStatus, SimulatedOrder } from '../types/campus';
+import { UnfilledPoolChoice } from './UnfilledPoolChoice';
 
 interface OrderTrackingViewProps {
   order: SimulatedOrder;
+  pool: HostelPool | null;
+  onInviteHostelmates: (poolId: string) => void;
+  onPayNormalFee: (orderId: string) => void;
+  onCancelFree: (orderId: string) => void;
   onAdvanceStatus: (orderId: string) => void;
   onBackToCampus: () => void;
 }
@@ -15,8 +20,37 @@ const STEPS: Array<{ status: OrderStatus; label: string; detail: string }> = [
   { status: 'completed', label: 'Collected & completed', detail: `+${REWARD_POINTS_PER_ORDER} Campus Rewards pts credited` },
 ];
 
-export function OrderTrackingView({ order, onAdvanceStatus, onBackToCampus }: OrderTrackingViewProps) {
+export function OrderTrackingView({
+  order,
+  pool,
+  onInviteHostelmates,
+  onPayNormalFee,
+  onCancelFree,
+  onAdvanceStatus,
+  onBackToCampus,
+}: OrderTrackingViewProps) {
   const activeIdx = STEPS.findIndex(s => s.status === order.status);
+  const cancelled = order.status === 'cancelled';
+  const awaitingPool = Boolean(order.awaitingPool && pool);
+  const poolClosedShort = awaitingPool && pool?.status === 'expired';
+  const poolCount = pool ? getPoolParticipantCount(pool) : 0;
+  const poolTarget = pool?.targetParticipants ?? 3;
+  const poolRemaining = poolTarget - poolCount;
+
+  const heroTitle = cancelled
+    ? 'Order cancelled'
+    : poolClosedShort
+      ? `Pool closed with ${poolCount} of ${poolTarget}`
+      : awaitingPool
+        ? `Waiting for ${poolRemaining} more ${poolRemaining === 1 ? 'hostelmate' : 'hostelmates'}`
+        : STEPS[activeIdx]?.label ?? 'Order placed';
+  const heroDetail = cancelled
+    ? 'You were not charged'
+    : poolClosedShort
+      ? 'Your order is on hold until you choose'
+      : awaitingPool
+        ? `${poolCount}/${poolTarget} joined · Pool closes in ${formatCountdown(pool?.cutoffSecondsRemaining ?? 0)}`
+        : STEPS[activeIdx]?.detail;
 
   return (
     <div style={{ paddingBottom: 40 }}>
@@ -46,12 +80,12 @@ export function OrderTrackingView({ order, onAdvanceStatus, onBackToCampus }: Or
                 ? 'Skip-Queue Pickup'
                 : order.fulfillment === 'pool'
                   ? 'Hostel Pool'
-                  : 'Campus Gate Drop'}
+                  : 'Hostel gate delivery'}
             </div>
             <h2 style={{ margin: '4px 0 2px', fontSize: 19, fontWeight: 800 }}>
-              {STEPS[activeIdx]?.label ?? 'Order placed'}
+              {heroTitle}
             </h2>
-            <div style={{ fontSize: 12.5, opacity: 0.88 }}>{STEPS[activeIdx]?.detail}</div>
+            <div style={{ fontSize: 12.5, opacity: 0.88 }}>{heroDetail}</div>
           </div>
           {order.status === 'completed' ? (
             <PackageCheck size={34} color="#127A4A" aria-hidden="true" />
@@ -61,7 +95,7 @@ export function OrderTrackingView({ order, onAdvanceStatus, onBackToCampus }: Or
         </div>
 
         {/* Short Collection / Handoff Code */}
-        {order.pickupCode && (
+        {order.pickupCode && !awaitingPool && !cancelled && (
           <div
             style={{
               marginTop: 14,
@@ -81,9 +115,9 @@ export function OrderTrackingView({ order, onAdvanceStatus, onBackToCampus }: Or
               </div>
             </div>
             <div style={{ textAlign: 'right', fontSize: 12, minWidth: 0 }}>
-              <div style={{ fontWeight: 700 }}>{order.fulfillment === 'pickup' ? 'Show at counter' : 'Show at gate'}</div>
+              <div style={{ fontWeight: 700 }}>{order.fulfillment === 'pickup' ? 'Show at counter' : 'Show at hostel gate'}</div>
               <div style={{ opacity: 0.8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {order.pickupSlot ?? order.destinationLabel.replace(/^Hostel [A-Z]\s*·\s*/i, '')}
+                {order.pickupSlot ?? order.destinationLabel}
               </div>
             </div>
           </div>
@@ -98,8 +132,36 @@ export function OrderTrackingView({ order, onAdvanceStatus, onBackToCampus }: Or
         </div>
       )}
 
+      {/* Pool still open, or closed short and waiting for the student's choice */}
+      {awaitingPool && pool && (
+        <section className="grouped-card" aria-label="Hostel Pool status">
+          <div style={{ fontSize: 13.5, fontWeight: 800 }}>
+            {poolClosedShort ? 'Your pool didn’t fill' : 'Delivery is free if 3 join'}
+          </div>
+          {poolClosedShort ? (
+            <UnfilledPoolChoice onPayNormalFee={() => onPayNormalFee(order.id)} onCancelFree={() => onCancelFree(order.id)} />
+          ) : (
+            <>
+              <p style={{ margin: '6px 0 10px', fontSize: 12.5, color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+                You are not charged until the pool closes. If it doesn’t fill, you can pay the normal {formatRupees(order.deliveryFeePaise)} fee or
+                cancel for free.
+              </p>
+              <button
+                type="button"
+                className="secondary-cta-btn"
+                style={{ width: '100%', color: 'var(--brand-orange-dark)', borderColor: 'var(--brand-orange-border)' }}
+                onClick={() => onInviteHostelmates(pool.id)}
+              >
+                <UserPlus size={15} aria-hidden="true" />
+                <span>Invite {poolRemaining === 1 ? 'a hostelmate' : `${poolRemaining} hostelmates`}</span>
+              </button>
+            </>
+          )}
+        </section>
+      )}
+
       {/* Lifecycle Stepper (C-16 fixed: clean Check icon + vertical connector track!) */}
-      <section className="grouped-card" aria-label="Order progress steps">
+      {!awaitingPool && !cancelled && <section className="grouped-card" aria-label="Order progress steps">
         <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div
             aria-hidden="true"
@@ -157,7 +219,7 @@ export function OrderTrackingView({ order, onAdvanceStatus, onBackToCampus }: Or
             <ChevronRight size={17} aria-hidden="true" />
           </button>
         )}
-      </section>
+      </section>}
 
       {/* Receipt & Destination Summary */}
       <section className="grouped-card" aria-label="Order receipt">
@@ -199,12 +261,6 @@ export function OrderTrackingView({ order, onAdvanceStatus, onBackToCampus }: Or
             {order.deliveryFeePaise === 0 ? 'FREE' : formatRupees(order.deliveryFeePaise)}
           </span>
         </div>
-        {order.poolBonusDiscountPaise && order.poolBonusDiscountPaise > 0 ? (
-          <div className="bill-row" style={{ color: 'var(--rating-mint-text)', fontWeight: 700 }}>
-            <span>Hostel Pool extra discount (3/3)</span>
-            <span className="tabular">−{formatRupees(order.poolBonusDiscountPaise)}</span>
-          </div>
-        ) : null}
         <div className="bill-row">
           <span>Platform &amp; packaging</span>
           <span className="tabular">{formatRupees(order.platformFeePaise)}</span>
@@ -216,9 +272,14 @@ export function OrderTrackingView({ order, onAdvanceStatus, onBackToCampus }: Or
           </div>
         )}
         <div className="bill-row total">
-          <span>Grand Total</span>
-          <span className="tabular">{formatRupees(order.totalPaise)}</span>
+          <span>{cancelled ? 'Charged' : awaitingPool ? 'Not charged yet' : 'Grand Total'}</span>
+          <span className="tabular">{formatRupees(cancelled ? 0 : order.totalPaise)}</span>
         </div>
+        {awaitingPool && !poolClosedShort && (
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--rating-mint-text)', textAlign: 'right' }}>
+            {formatRupees(order.totalPaise - order.deliveryFeePaise)} if {poolTarget} join
+          </div>
+        )}
 
         {order.splitSummary && (
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed var(--border-control)' }}>

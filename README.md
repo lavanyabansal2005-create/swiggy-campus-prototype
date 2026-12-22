@@ -31,7 +31,7 @@ Open the local URL printed by Vite (typically `http://localhost:5173`).
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Starts the Vite dev server with hot reload and the local Campus fixture bridge |
+| `npm run dev` | Starts the Vite dev server with hot reload |
 | `npm run typecheck` | Runs TypeScript (`tsc --noEmit`) |
 | `npm test` | Runs Vitest unit tests (`tests/unit/`) |
 | `npm run build` | Builds the production bundle into `dist/` |
@@ -45,6 +45,8 @@ Open the local URL printed by Vite (typically `http://localhost:5173`).
 
 - **Local Deterministic Fixtures:** `src/data/campusFixtures.ts` and `server/mcp.mjs` power all Campus Mode scenarios (`Normal`, `Fest Mode`, `AfterDark`), Hostel Pool-In states, Instamart essentials, Study Cafe bookings, and Rewards.
 - **Presenter Controls:** On desktop viewports, Presenter Controls sit outside the mobile phone frame so you can switch scenarios, advance the pool/order clock, or reset state deterministically.
+- **Simulated Swiggy tools:** The Presenter Panel uses the names of Swiggy's published MCP tools but only shows sample data. The app never connects to Swiggy.
+- **Pilot campus:** The app opens on BITS Goa. To change it, set `DEFAULT_CAMPUS_ID` in `src/data/fixtures.ts` to `bits-hyderabad` or `bits-pilani`.
 - **MCP Setup:** `.agents/mcp_config.example.json` provides a safe, credential-free template for the local `campus-fixtures` stdio MCP server. No API keys or Swiggy credentials are required.
 - **Simulated Transactions:** Checkout, payments, and order tracking are 100% simulated.
 
