@@ -178,11 +178,11 @@ export function VendorMenuView({
             <OfferStarburstMark size={28} />
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ fontSize: 13, fontWeight: 800, color: '#16181d', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {vendor.supportsPool ? 'Free Pool delivery + ₹30 off at 3/3' : vendor.offerBanner ?? 'Student deal pricing active'}
+                {vendor.supportsPool ? 'Free delivery at 3/3 Hostel Pool' : vendor.offerBanner ?? 'Student deal pricing active'}
               </div>
               <div style={{ fontSize: 11.5, fontWeight: 500, color: '#686b78', marginTop: 1 }}>
                 {vendor.supportsPool
-                  ? 'Automatic on Hostel Pool · Min 3 hostelmates'
+                  ? 'Order together, pay alone'
                   : vendor.isFestVendor
                     ? 'Live Fest Stall · Skip counter queue'
                     : vendor.offerCode
@@ -203,7 +203,7 @@ export function VendorMenuView({
               <Users size={14} color="#FFE135" aria-hidden="true" />
               <span>
                 Pool {poolCount}/{poolTarget} ·{' '}
-                {poolMet ? 'Free delivery + ₹30 off unlocked' : 'Free delivery unlocked · +₹30 at 3/3'}
+                {poolMet ? 'Free delivery unlocked' : `Free delivery at ${poolTarget}/${poolTarget}`}
               </span>
               <button
                 type="button"
@@ -256,7 +256,7 @@ export function VendorMenuView({
                 Hostel Pool
               </span>
               <span className="fulfillment-opt-sub tabular">
-                {poolMet ? 'Free + ₹30 off' : `Free · ${poolCount}/${poolTarget} (${formatCountdown(pool.cutoffSecondsRemaining)})`}
+                {poolMet ? 'Free delivery' : pool.status === 'expired' ? 'Closed' : `${poolCount}/${poolTarget} joined (${formatCountdown(pool.cutoffSecondsRemaining)})`}
               </span>
             </button>
           )}
@@ -283,7 +283,7 @@ export function VendorMenuView({
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <Truck size={12} aria-hidden="true" />
-                Gate Drop
+                Hostel gate
               </span>
               <span className="fulfillment-opt-sub" style={{ color: 'var(--ink-secondary)' }}>
                 {vendor.etaMins}

@@ -27,13 +27,14 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { CAMPUS_OPTIONS, GROCERY_ESSENTIALS, STUDY_CAFES } from '../data/fixtures';
+import { CAMPUS_OPTIONS, getCampus, GROCERY_ESSENTIALS, STUDY_CAFES } from '../data/fixtures';
 import {
   formatCountdown,
   formatRupees,
   getPoolParticipantCount,
   isPoolThresholdMet,
   REFERRAL_BONUS_POINTS,
+  STANDARD_DELIVERY_PAISE,
   REWARD_POINTS_PER_ORDER,
   REWARD_REDEEM_THRESHOLD,
 } from '../domain/pricing';
@@ -71,7 +72,7 @@ export function CampusVerificationSheet({
   onVerify: (campusId: string, hostelZone: string, dropPoint: string) => void;
 }) {
   const [selectedCampusId, setSelectedCampusId] = useState(student.campusId);
-  const campus = CAMPUS_OPTIONS.find(c => c.id === selectedCampusId) ?? CAMPUS_OPTIONS[0];
+  const campus = getCampus(selectedCampusId);
   const [selectedHostelIdx, setSelectedHostelIdx] = useState(0);
   const [collegeEmail, setCollegeEmail] = useState(`aarav.rao@${campus.emailDomain.replace(/^@/, '')}`);
   const hostel = campus.hostels[selectedHostelIdx] ?? campus.hostels[0];
@@ -126,7 +127,7 @@ export function CampusVerificationSheet({
               Student Rewards
             </h2>
             <p style={{ margin: '5px auto 0', maxWidth: 280, fontSize: 12.5, lineHeight: 1.4, color: 'rgba(255,255,255,0.88)' }}>
-              Verify your student email address to unlock Hostel Pool free delivery, canteen pickup &amp; Campus Rewards!
+              Verify your student email address to unlock Hostel Pool, canteen pickup &amp; Campus Rewards!
             </p>
             <div
               style={{
@@ -185,7 +186,7 @@ export function CampusVerificationSheet({
                     value={selectedCampusId}
                     onChange={e => {
                       const nextId = e.target.value;
-                      const nextCampus = CAMPUS_OPTIONS.find(c => c.id === nextId) ?? CAMPUS_OPTIONS[0];
+                      const nextCampus = getCampus(nextId);
                       setSelectedCampusId(nextId);
                       setSelectedHostelIdx(0);
                       setCollegeEmail(`aarav.rao@${nextCampus.emailDomain.replace(/^@/, '')}`);
@@ -265,7 +266,7 @@ export function CampusVerificationSheet({
                 {[
                   'Enter your college email ID & choose your hostel zone.',
                   'Instant campus verification activates Swiggy Campus Mode.',
-                  'Enjoy free Hostel Pool delivery, extra ₹30 pool discount & Rewards!',
+                  'Pool with 2 hostelmates for free delivery, and earn Rewards!',
                 ].map((stepText, idx) => (
                   <div key={stepText} style={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span
@@ -329,7 +330,7 @@ export function LocationContextSheet({
   hasCartItems: boolean;
   onUpdateContext: (campusId: string, hostelZone: string, dropPoint: string) => void;
 }) {
-  const campus = CAMPUS_OPTIONS.find(c => c.id === student.campusId) ?? CAMPUS_OPTIONS[0];
+  const campus = getCampus(student.campusId);
 
   return (
     <BottomSheet
@@ -391,7 +392,7 @@ export function LocationContextSheet({
 }
 
 /* ============================================================================
-   3. Hostel Pool Detail Sheet (Free Delivery Default + Extra ₹30 off at 3/3!)
+   3. Hostel Pool Detail Sheet (delivery is free only at 3/3)
    ============================================================================ */
 
 export function HostelPoolDetailSheet({
@@ -419,7 +420,7 @@ export function HostelPoolDetailSheet({
       open={open}
       onOpenChange={onOpenChange}
       title="Hostel Pool"
-      description={`${pool.vendorName} → ${pool.dropPoint}`}
+      description={`${pool.vendorName} → ${pool.hostelZone} gate`}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {/* Live Progress Box */}
@@ -439,15 +440,15 @@ export function HostelPoolDetailSheet({
                 gap: 5,
                 fontSize: 11,
                 fontWeight: 800,
-                color: 'var(--rating-mint-text)',
+                color: met ? 'var(--rating-mint-text)' : 'var(--brand-orange-dark)',
                 background: '#ffffff',
-                border: '1px solid #b5e8cb',
+                border: `1px solid ${met ? '#b5e8cb' : 'var(--brand-orange-border)'}`,
                 padding: '3px 8px',
                 borderRadius: 999,
               }}
             >
-              <CheckCircle2 size={12} aria-hidden="true" />
-              Free delivery unlocked
+              {met ? <CheckCircle2 size={12} aria-hidden="true" /> : <Users size={12} aria-hidden="true" />}
+              {met ? 'Free delivery unlocked' : expired ? 'Pool closed' : `Free delivery at ${pool.targetParticipants}/${pool.targetParticipants}`}
             </span>
             <span className="pool-timer-badge">
               <Clock size={12} aria-hidden="true" />
@@ -457,10 +458,10 @@ export function HostelPoolDetailSheet({
 
           <div style={{ marginTop: 9, fontSize: 13.5, fontWeight: 800, color: 'var(--ink-primary)' }}>
             {met
-              ? `3/3 joined · FREE Delivery + Extra ${formatRupees(pool.bonusDiscountPaise)} off unlocked!`
+              ? '3/3 joined · Delivery is free'
               : expired
-                ? `Free delivery stays ₹0 · ${count}/${pool.targetParticipants} joined`
-                : `${count} of ${pool.targetParticipants} joined · ${remaining} more for Extra ${formatRupees(pool.bonusDiscountPaise)} off`}
+                ? `Pool closed with ${count} of ${pool.targetParticipants}`
+                : `${count} of ${pool.targetParticipants} joined · ${remaining} more for free delivery`}
           </div>
 
           <div className="pool-progress-track">
@@ -504,23 +505,20 @@ export function HostelPoolDetailSheet({
           </div>
         </div>
 
-        {/* 3-Tier Transparent Cost Comparison (C-13 & C-16 fixed: crisp single-line rows!) */}
+        {/* Cost comparison, including the ₹10 platform fee */}
         <div style={{ borderRadius: 14, border: '1px solid var(--border-hairline)', padding: 12 }}>
           <div style={{ fontSize: 12.5, fontWeight: 800, marginBottom: 8 }}>Savings on a ₹129 item</div>
           <div className="bill-row">
-            <span>Standard delivery (+₹30 delivery)</span>
-            <span className="tabular" style={{ fontWeight: 700, flexShrink: 0 }}>₹169</span>
-          </div>
-          <div className="bill-row" style={{ color: '#16181d', fontWeight: 600 }}>
-            <span>Hostel Pool (Free delivery)</span>
-            <span className="tabular" style={{ fontWeight: 800, color: 'var(--rating-mint-text)', flexShrink: 0 }}>₹139</span>
+            <span>Order alone (+{formatRupees(STANDARD_DELIVERY_PAISE)} delivery)</span>
+            <span className="tabular" style={{ fontWeight: 700, flexShrink: 0 }}>₹159</span>
           </div>
           <div className="bill-row" style={{ color: 'var(--rating-mint-text)', fontWeight: 800 }}>
-            <span>Hostel Pool 3/3 (Free + ₹30 off)</span>
-            <span className="tabular" style={{ flexShrink: 0 }}>₹109</span>
+            <span>Hostel Pool at 3/3 (free delivery)</span>
+            <span className="tabular" style={{ flexShrink: 0 }}>₹139</span>
           </div>
           <div style={{ fontSize: 11.5, color: '#686b78', marginTop: 6, lineHeight: 1.4 }}>
-            Independent carts, separate order IDs, and one shared rider handoff at {pool.dropPoint}.
+            Totals include the ₹10 platform fee. Everyone pays for their own order, and one rider brings all three to the hostel gate. If
+            the pool closes short, you choose the normal fee or a free cancellation.
           </div>
         </div>
 
@@ -544,7 +542,7 @@ export function HostelPoolDetailSheet({
               onOpenVendorRegular(pool.vendorId);
             }}
           >
-            Order from {pool.vendorName} (Free Pool Delivery)
+            Order with normal {formatRupees(STANDARD_DELIVERY_PAISE)} delivery
           </button>
         )}
       </div>
@@ -708,8 +706,8 @@ export function CampusRewardsSheet({
           {/* Active Student Benefits Strip (C-22 fixed: soft-tinted icon wells!) */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
             {[
-              { title: '₹0 Delivery', sub: 'Hostel Pool default', icon: Truck, color: '#127A4A', bg: '#e8f7ee' },
-              { title: 'Extra ₹30', sub: '3/3 Pool bonus', icon: Users, color: '#C93E00', bg: '#fff2ea' },
+              { title: '₹0 Delivery', sub: 'At 3/3 in pool', icon: Truck, color: '#127A4A', bg: '#e8f7ee' },
+              { title: 'Pay alone', sub: 'Your own bill', icon: Users, color: '#C93E00', bg: '#fff2ea' },
               { title: `+${REWARD_POINTS_PER_ORDER} pts`, sub: 'Every order', icon: Award, color: '#5C38B8', bg: '#f1ecff' },
             ].map(perk => {
               const Icon = perk.icon;

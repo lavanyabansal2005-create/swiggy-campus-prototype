@@ -342,10 +342,10 @@ export function RestaurantRowCard({
         {pool && pool.status !== 'expired' ? (
           <div className="pool-benefit-strip">
             <span className="pool-benefit-left">
-              {poolMet ? 'Free delivery + ₹30 off' : 'Free delivery'}
+              {poolMet ? 'Free delivery' : `Free delivery at ${pool.targetParticipants}/${pool.targetParticipants}`}
             </span>
             <span className="pool-benefit-right">
-              {poolMet ? `Pool ${poolCount}/${pool.targetParticipants}` : `Pool ${poolCount}/${pool.targetParticipants} · +₹30`}
+              {`Pool ${poolCount}/${pool.targetParticipants}`}
             </span>
           </div>
         ) : vendor.hasOneFreeDelivery ? (

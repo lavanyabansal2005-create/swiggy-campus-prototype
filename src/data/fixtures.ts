@@ -11,15 +11,15 @@ import type {
 
 export const CAMPUS_OPTIONS = [
   {
-    id: 'bits-pilani',
-    name: 'BITS Pilani',
-    city: 'Pilani Campus',
-    emailDomain: '@pilani.bits-pilani.ac.in',
+    id: 'bits-goa',
+    name: 'BITS Goa',
+    city: 'Goa Campus',
+    emailDomain: '@goa.bits-pilani.ac.in',
+    festName: 'Waves',
     hostels: [
-      { zone: 'Hostel A · Gandhi Bhawan', dropPoint: 'Gandhi Bhawan Main Arch' },
-      { zone: 'Hostel B · Krishna Bhawan', dropPoint: 'Krishna Gate Security Post' },
-      { zone: 'Hostel C · Meera Bhawan', dropPoint: 'Meera Gate Parcel Counter' },
-      { zone: 'Hostel D · Vyas Bhawan', dropPoint: 'Vyas Common Drop Zone' },
+      { zone: 'Hostel A', dropPoint: 'Hostel gate' },
+      { zone: 'Hostel B', dropPoint: 'Hostel gate' },
+      { zone: 'Hostel C', dropPoint: 'Hostel gate' },
     ],
   },
   {
@@ -27,21 +27,45 @@ export const CAMPUS_OPTIONS = [
     name: 'BITS Hyderabad',
     city: 'Hyderabad Campus',
     emailDomain: '@hyderabad.bits-pilani.ac.in',
+    festName: 'Pearl',
     hostels: [
-      { zone: 'Valmiki Bhawan', dropPoint: 'Valmiki Main Gate Drop' },
-      { zone: 'Gautam Bhawan', dropPoint: 'Gautam Block Entry' },
+      { zone: 'Valmiki Bhawan', dropPoint: 'Hostel gate' },
+      { zone: 'Gautam Bhawan', dropPoint: 'Hostel gate' },
+    ],
+  },
+  {
+    id: 'bits-pilani',
+    name: 'BITS Pilani',
+    city: 'Pilani Campus',
+    emailDomain: '@pilani.bits-pilani.ac.in',
+    festName: 'Oasis',
+    hostels: [
+      { zone: 'Gandhi Bhawan', dropPoint: 'Hostel gate' },
+      { zone: 'Krishna Bhawan', dropPoint: 'Hostel gate' },
+      { zone: 'Meera Bhawan', dropPoint: 'Hostel gate' },
+      { zone: 'Vyas Bhawan', dropPoint: 'Hostel gate' },
     ],
   },
 ];
 
+/** The pilot campus the app opens with. Set this to any id in CAMPUS_OPTIONS to switch campus. */
+export const DEFAULT_CAMPUS_ID = 'bits-goa';
+
+export function getCampus(campusId: string) {
+  return CAMPUS_OPTIONS.find(c => c.id === campusId) ?? CAMPUS_OPTIONS[0];
+}
+
+const defaultCampus = getCampus(DEFAULT_CAMPUS_ID);
+const defaultHostel = defaultCampus.hostels[0];
+
 export const DEFAULT_STUDENT_CONTEXT: CampusStudentContext = {
   verified: false,
   studentName: 'Aarav Rao',
-  campusId: 'bits-pilani',
-  campusName: 'BITS Pilani',
-  campusCity: 'Pilani Campus',
-  hostelZone: 'Hostel A · Gandhi Bhawan',
-  dropPoint: 'Gandhi Bhawan Main Arch',
+  campusId: defaultCampus.id,
+  campusName: defaultCampus.name,
+  campusCity: defaultCampus.city,
+  hostelZone: defaultHostel.zone,
+  dropPoint: defaultHostel.dropPoint,
   defaultFulfillment: 'pool',
   friendsOptIn: true,
 };
@@ -51,33 +75,27 @@ export const INITIAL_HOSTEL_POOLS: HostelPool[] = [
     id: 'pool-block-pizza-hostel-a',
     vendorId: 'block-pizza',
     vendorName: 'Block Pizza & Wraps',
-    hostelZone: 'Hostel A · Gandhi Bhawan',
-    dropPoint: 'Gandhi Bhawan Main Arch',
+    hostelZone: defaultHostel.zone,
+    dropPoint: defaultHostel.dropPoint,
     targetParticipants: 3,
     baseParticipants: 1,
     userJoined: false,
     cutoffSecondsRemaining: 500, // 08:20
-    standardDeliveryPaise: 3000,
-    pooledDeliveryPaise: 0, // Free delivery by default!
-    bonusDiscountPaise: 3000, // Extra ₹30 off when 3/3 join!
     status: 'open',
-    peerHandles: ['Hostel A peer #1'],
+    peerHandles: ['Hostelmate #1'],
   },
   {
     id: 'pool-anc-hostel-a',
     vendorId: 'all-night-canteen',
     vendorName: 'All-Night Canteen (ANC)',
-    hostelZone: 'Hostel A · Gandhi Bhawan',
-    dropPoint: 'Gandhi Bhawan Main Arch',
+    hostelZone: defaultHostel.zone,
+    dropPoint: defaultHostel.dropPoint,
     targetParticipants: 3,
     baseParticipants: 2,
     userJoined: false,
     cutoffSecondsRemaining: 740, // 12:20
-    standardDeliveryPaise: 3000,
-    pooledDeliveryPaise: 0,
-    bonusDiscountPaise: 3000,
     status: 'open',
-    peerHandles: ['Hostel A peer #1', 'Hostel A peer #2'],
+    peerHandles: ['Hostelmate #1', 'Hostelmate #2'],
   },
 ];
 
@@ -97,7 +115,7 @@ export const VENDORS: Vendor[] = [
     id: 'block-pizza',
     name: 'Block Pizza & Wraps',
     cuisines: ['Pizzas', 'Wraps', 'Italian'],
-    locality: 'Connaught Place',
+    locality: 'Campus Market',
     distanceKm: '0.6 km',
     etaMins: '15–20 mins',
     pickupMins: '10 mins',
@@ -107,11 +125,11 @@ export const VENDORS: Vendor[] = [
     image: '/images/pizza-margherita.webp',
     offerHeadline: 'ITEMS',
     offerSubline: 'AT ₹129',
-    offerBanner: 'Free delivery on Pool + Extra ₹30 off at 3/3',
+    offerBanner: 'Free delivery when 3 hostelmates pool',
     offerCode: 'HOSTEL POOL',
     badge: 'best-pizza',
     badgeLabel: 'Best in Pizza',
-    hasOneFreeDelivery: true,
+    hasOneFreeDelivery: false,
     isCampusVendor: true,
     isOpenLateNight: true,
     supportsPickup: true,
@@ -313,11 +331,11 @@ export const VENDORS: Vendor[] = [
     image: '/images/maggi-bowl.webp',
     offerHeadline: 'MEALS',
     offerSubline: 'AT ₹49',
-    offerBanner: 'Skip the queue · Pool free delivery + ₹30 off',
+    offerBanner: 'Skip the queue · Free delivery at 3/3 pool',
     offerCode: 'CAMPUS PICKUP',
     badge: 'bolt',
     badgeLabel: 'Bolt · Food in 10–15 min',
-    hasOneFreeDelivery: true,
+    hasOneFreeDelivery: false,
     isCampusVendor: true,
     isOpenLateNight: true,
     supportsPickup: true,
@@ -599,7 +617,7 @@ export const VENDORS: Vendor[] = [
     id: 'royal-biryani-town',
     name: 'Nizam Dum Biryani House',
     cuisines: ['Biryani', 'North Indian', 'Kebabs'],
-    locality: 'Station Road · Pilani',
+    locality: 'Station Road',
     distanceKm: '2.4 km',
     etaMins: '25–30 mins',
     pickupMins: '18 mins',
@@ -652,9 +670,9 @@ export const VENDORS: Vendor[] = [
   // Fest Mode Pop-Up Stalls
   {
     id: 'fest-bites',
-    name: 'Fest Bites · Rotunda Stall 4',
+    name: 'Fest Bites · Stall 4',
     cuisines: ['Fest Pop-Up', 'Momos', 'Kathi Rolls'],
-    locality: 'Rotunda Arena · Oasis Zone',
+    locality: 'Main Stage · Fest Zone',
     distanceKm: '0.2 km',
     etaMins: '8–10 mins',
     pickupMins: '6 mins',
@@ -673,7 +691,7 @@ export const VENDORS: Vendor[] = [
     isFestVendor: true,
     isOpenLateNight: true,
     supportsPickup: true,
-    pickupCounter: 'Rotunda Stall 4 · Express Lane',
+    pickupCounter: 'Stall 4 · Express Lane',
     supportsPool: false,
     items: [
       {
@@ -710,7 +728,7 @@ export const VENDORS: Vendor[] = [
       {
         id: 'fb-fest-combo',
         vendorId: 'fest-bites',
-        name: 'Rotunda Concert Snack Box',
+        name: 'Concert Snack Box',
         description: 'Crispy veggie burger + chilled cold coffee in spill-proof carry sleeve.',
         diet: 'veg',
         category: 'Fest Combos',
@@ -725,9 +743,9 @@ export const VENDORS: Vendor[] = [
   },
   {
     id: 'momo-corner',
-    name: 'Momo Corner · FD-II Lawn',
+    name: 'Momo Corner · Food Lawn',
     cuisines: ['Fest Pop-Up', 'Tibetan', 'Noodles'],
-    locality: 'FD-II Lawn · Stall 11',
+    locality: 'Food Lawn · Stall 11',
     distanceKm: '0.3 km',
     etaMins: '10–12 mins',
     pickupMins: '8 mins',
@@ -746,7 +764,7 @@ export const VENDORS: Vendor[] = [
     isFestVendor: true,
     isOpenLateNight: true,
     supportsPickup: true,
-    pickupCounter: 'FD-II Lawn · Stall 11 Counter',
+    pickupCounter: 'Food Lawn · Stall 11 Counter',
     supportsPool: false,
     items: [
       {
@@ -791,7 +809,7 @@ export const FRIEND_PICKS: FriendPick[] = [
     initials: ['RS', 'KM'],
     vendorId: 'block-pizza',
     itemId: 'bp-margherita',
-    note: 'Best pool pick for Gandhi Bhawan — arrives crisp every night.',
+    note: 'Best pool pick for our hostel — arrives crisp every night.',
     orderedThisWeek: 48,
   },
   {
@@ -860,16 +878,15 @@ export const SYNTHETIC_REORDER_HISTORY: SimulatedOrder[] = [
     vendorName: 'Block Pizza & Wraps',
     items: [{ name: 'Classic Cheese Margherita Pizza', quantity: 1, unitPaise: 12900 }],
     fulfillment: 'pool',
-    destinationLabel: 'Gandhi Bhawan Main Arch',
+    destinationLabel: 'Hostel gate',
     poolId: 'pool-past-01',
     poolThresholdMet: true,
     subtotalPaise: 12900,
     itemSavingsPaise: 2000,
     deliveryFeePaise: 0,
-    poolBonusDiscountPaise: 3000,
     platformFeePaise: 1000,
     rewardDiscountPaise: 0,
-    totalPaise: 10900,
+    totalPaise: 13900,
     status: 'completed',
     placedAtLabel: '18 Dec, 10:42 PM',
     rewardsCredited: true,
@@ -1020,7 +1037,7 @@ export const STUDY_CAFES: StudyCafe[] = [
   {
     id: 'cafe-courtyard-lounge',
     name: 'Courtyard Study Lounge',
-    locality: 'Connaught Place · 0.6 km',
+    locality: 'Campus Market · 0.6 km',
     distanceKm: '0.6 km',
     rating: 4.4,
     ratingCountLabel: '410+',

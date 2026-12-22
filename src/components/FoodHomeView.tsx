@@ -277,7 +277,7 @@ export function FoodHomeView({
               <div className="store99-sub">
                 <DarkCheckCircle />
                 <span>
-                  Meals at ₹49–₹99 + <strong>Free Delivery on Pool</strong>
+                  Meals at ₹49–₹99 + <strong>Free Delivery at 3/3 Pool</strong>
                 </span>
               </div>
             </div>
@@ -434,7 +434,9 @@ export function FoodHomeView({
                     {order.destinationLabel} · {order.placedAtLabel}
                   </div>
                 </div>
-                <span className="rating-mint-pill">Delivered</span>
+                <span className="rating-mint-pill">
+                  {order.status === 'completed' ? 'Delivered' : order.status === 'cancelled' ? 'Cancelled' : order.awaitingPool ? 'Waiting for pool' : 'In progress'}
+                </span>
               </div>
               <hr className="menu-offer-divider" />
               <div style={{ fontSize: 13, color: 'var(--ink-primary)', lineHeight: 1.45 }}>
@@ -464,13 +466,13 @@ export function FoodHomeView({
           <button type="button" className="location-trigger" onClick={onOpenLocation}>
             <span className="location-primary">
               <SwiggyLocationArrow size={15} />
-              <span>{student.verified ? student.hostelZone.split('·')[0].trim() : 'Campus Gate'}</span>
+              <span>{student.verified ? student.hostelZone : 'Hostel gate'}</span>
               <ChevronDown size={15} color="#16181D" aria-hidden="true" />
             </span>
             <span className="location-sub">
               {student.verified
-                ? `${student.hostelZone.split('·')[1]?.trim() ?? student.hostelZone} · ${student.campusCity}`
-                : 'Vidya Vihar, Student Zone'}
+                ? `${student.dropPoint} · ${student.campusCity}`
+                : student.campusName}
             </span>
           </button>
 
@@ -593,8 +595,8 @@ export function FoodHomeView({
               </div>
               <div style={{ fontSize: 12, color: '#686b78', marginTop: 4, lineHeight: 1.38 }}>
                 {student.verified
-                  ? `Hostel Pool live (${primaryPoolCount}/3) · Free delivery + ₹30 off`
-                  : 'Verify college ID to unlock Free Pool delivery & campus perks!'}
+                  ? `Hostel Pool live (${primaryPoolCount}/3) · Free delivery when 3 join`
+                  : 'Verify college ID to unlock Hostel Pool & campus perks!'}
               </div>
             </div>
             <div style={{ marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 12.5, fontWeight: 700, color: '#16181d' }}>
@@ -634,7 +636,7 @@ export function FoodHomeView({
             <div className="store99-sub">
               <DarkCheckCircle />
               <span>
-                Meals at ₹99 + <strong>Free Delivery</strong>
+                Meals at ₹99 + <strong>Free Delivery at 3/3 Pool</strong>
               </span>
             </div>
           </div>

@@ -7,7 +7,7 @@ This repository is a private student competition prototype for **Swiggy Campus M
 - **Native Swiggy Integration:** Campus Mode must feel like a genuine, natural part of the existing Swiggy app (Food, Bolt, 99 store, EatRight, Reorder, Campus) rather than a separate student portal. Keep typography, spacing, colors, icons, imagery, offers, and interaction states coherent through shared tokens in `src/styles/tokens.css` and `src/styles/campus.css`.
 - **Feature Scope:** Stay within the product requirements in `design-references/product-requirements.md` and the architecture documented in `CAMPUS_IMPLEMENTATION_HANDOFF.md`.
 - **Core Campus Mechanics:**
-  - **Hostel Pool-In:** Free delivery is unlocked by default when joining a pool; reaching 3/3 students unlocks an additional ₹30 Pool Discount. Keep this rule consistent across discovery cards, pool banners, menu sheets, and checkout.
+  - **Hostel Pool-In:** The normal delivery fee is ₹20. Delivery is free only when a pool reaches 3/3, with no extra discount. If the pool closes short, the student chooses the normal fee or a free cancellation. Keep this rule consistent across discovery cards, pool banners, menu sheets, and checkout.
   - **Student Rewards & Referrals:** Verified student pass, points ledger, and referral flow.
   - **Campus Instamart & Study Cafe Booking:** Quick essentials and off-peak cafe table booking (table sizes 2, 3, 4, 6; clean time slots).
 - **Realistic Copy:** Avoid internal demo jargon ("simulation", "sample only", "not real") inside the phone UI. Presenter controls live outside the mobile phone frame.

@@ -1,15 +1,13 @@
 import { expect, test } from 'vitest';
-import { campusCatalog, campusStatus } from '../server/fixtures.mjs';
+import { runSimulatedTool, simulatedTools } from '../server/fixtures.mjs';
 
-test('the local fixture gives deterministic synthetic results for each domain', () => {
-  const status = campusStatus();
-  expect(status).toMatchObject({ mode: 'local-fixture', transactions: false });
-  for (const { domain } of status.capabilities) {
-    expect(campusCatalog(domain)).toEqual(campusCatalog(domain));
-    expect(campusCatalog(domain).entries[0].id).toBe(`fixture-${domain}-001`);
+test('every simulated tool returns the same sample data, marked as simulated', () => {
+  for (const { name } of simulatedTools) {
+    expect(runSimulatedTool(name)).toEqual(runSimulatedTool(name));
+    expect(runSimulatedTool(name)).toMatchObject({ simulated: true, tool: name });
   }
 });
 
-test('unsupported domains fail explicitly', () => {
-  expect(() => campusCatalog('unknown')).toThrow('Unsupported fixture domain');
+test('unknown tools fail explicitly', () => {
+  expect(() => runSimulatedTool('unknown')).toThrow('Unsupported simulated tool');
 });

@@ -144,15 +144,6 @@
   color: #d2d6e0;
 }
 
-.mcp-receipt-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: #34d399;
-  margin-right: 6px;
-}
-
 /* ==========================================================================
    Scrollable Viewport inside Phone Shell
    ========================================================================== */

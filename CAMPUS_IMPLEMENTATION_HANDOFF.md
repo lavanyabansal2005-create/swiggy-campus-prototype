@@ -118,6 +118,8 @@ Following `04-TOOLS-AND-QUALITY-GATES.md` Section 5 (starting from the independe
 
 ---
 
+> **Superseded on 22 December 2026:** the pool pricing and MCP descriptions in this document are historical. The normal fee is now ₹20, delivery is free only at 3/3 with no extra discount, and the MCP panel is labelled as simulated. See `AGENTS.md` and `design-references/swiggy-mcp.md`.
+
 ## 8. V2 Forensic Swiggy Fidelity Upgrade & Protected Preview (21 December 2026)
 
 ### Key V2 Changes Implemented

@@ -82,11 +82,11 @@ test.describe('Swiggy Campus Mode — Mobile E2E, Accessibility & Visual QA', ()
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).not.toBeVisible();
     await campusNavBtn.click();
-    await page.getByRole('button', { name: /Verify & Unlock BITS Pilani/i }).click();
+    await page.getByRole('button', { name: /Verify & Unlock BITS Goa/i }).click();
 
-    // 3. Campus Home renders with BITS Pilani header & active Hostel Pool above the fold
+    // 3. Campus Home renders with BITS Goa header & active Hostel Pool above the fold
     await expect(page.getByRole('heading', { name: /Block Pizza & Wraps →/i })).toBeVisible();
-    await expect(page.getByText(/FREE DELIVERY/i).first()).toBeVisible();
+    await expect(page.getByText('Free delivery at 3/3').first()).toBeVisible();
     expect(await runAxe()).toEqual([]);
     if (isPrimaryWidth) {
       await page.screenshot({ path: `${SHOTS_DIR}/03-campus-home-390.png` });
@@ -96,7 +96,7 @@ test.describe('Swiggy Campus Mode — Mobile E2E, Accessibility & Visual QA', ()
     await page.getByRole('button', { name: 'Join pool' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(page.getByText(/1 of 3 joined/i)).toBeVisible();
-    await expect(page.getByRole('dialog').getByText('Free delivery unlocked')).toBeVisible();
+    await expect(page.getByRole('dialog').getByText('Free delivery at 3/3')).toBeVisible();
     if (isPrimaryWidth) {
       await page.screenshot({ path: `${SHOTS_DIR}/04-pool-detail-390.png` });
     }
@@ -119,19 +119,20 @@ test.describe('Swiggy Campus Mode — Mobile E2E, Accessibility & Visual QA', ()
     }
     await page.getByRole('button', { name: /Add Item \| ₹129/i }).click();
 
-    // Open Cart via sticky mini-cart bar — verify 2/3 has FREE delivery unlocked AND 1 more needed for Extra ₹30 off
+    // Open Cart via sticky mini-cart bar — verify 2/3 still shows the ₹20 fee and needs 1 more for free delivery
     await page.getByRole('button', { name: /View Cart/i }).click();
     await expect(page.getByText('Bill Details', { exact: true })).toBeVisible();
-    await expect(page.getByText('Free delivery unlocked')).toBeVisible();
-    await expect(page.getByText(/2\/3 joined · 1 more person needed for Extra ₹30 off/i)).toBeVisible();
+    await expect(page.getByText(/2\/3 joined · 1 more person needed for free delivery/i)).toBeVisible();
+    await expect(page.locator('.bill-row.total')).toContainText('₹159');
+    await expect(page.getByText('Split Bill with Friends')).toHaveCount(0);
     if (isPrimaryWidth) {
       await page.screenshot({ path: `${SHOTS_DIR}/06a-cart-pool-2of3-390.png` });
     }
 
-    // Add 3rd hostelmate -> unlocks 3/3 Extra ₹30 Pool Discount on top of FREE delivery!
-    await page.getByRole('button', { name: /Add 1 hostelmate · Unlock ₹30 off/i }).click();
-    await expect(page.getByText(/3\/3 Hostel Pool complete — Extra ₹30 off unlocked/i)).toBeVisible();
-    await expect(page.getByText('₹80 saved on this order')).toBeVisible();
+    // Add 3rd hostelmate -> unlocks free delivery at 3/3
+    await page.getByRole('button', { name: /Invite 1 hostelmate · Get free delivery/i }).click();
+    await expect(page.getByText(/3\/3 Hostel Pool complete — delivery is free/i)).toBeVisible();
+    await expect(page.getByText(/₹40 saved on this order/)).toBeVisible();
     await page.waitForTimeout(300);
     expect(await runAxe()).toEqual([]);
     if (isPrimaryWidth) {
@@ -199,6 +200,62 @@ test.describe('Swiggy Campus Mode — Mobile E2E, Accessibility & Visual QA', ()
     expect(external).toEqual([]);
   });
 
+  test('an unfilled pool order waits, then lets the student pay the normal fee or cancel for free', async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile-390', 'Uses desktop presenter controls, runs once');
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const orderAtTwoOfThree = async () => {
+      await page.goto('/');
+      await page.evaluate(() => window.localStorage.clear());
+      await page.reload();
+      await page.getByRole('navigation', { name: 'Primary Swiggy navigation' }).getByRole('button', { name: /^Campus/i }).click();
+      await page.getByRole('button', { name: /Verify & Unlock BITS Goa/i }).click();
+      await page.getByRole('button', { name: 'Join pool' }).click();
+      await page.getByRole('button', { name: /Join pool & pick dishes/i }).click();
+      await page.getByRole('button', { name: 'Add Classic Cheese Margherita Pizza' }).click();
+      await page.getByRole('button', { name: /Add Item \| ₹129/i }).click();
+      await page.getByRole('button', { name: /View Cart/i }).click();
+    };
+    const total = page.locator('.bill-row.total');
+
+    // Fills after the order is placed: delivery becomes free
+    await orderAtTwoOfThree();
+    await page.getByRole('button', { name: 'Place order' }).click();
+    await expect(page.getByText('Waiting for 1 more hostelmate')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Move Order Stage' })).toBeDisabled();
+    await page.screenshot({ path: `${SHOTS_DIR}/13-pool-waiting-1440.png` });
+    await page.getByRole('button', { name: 'Invite a hostelmate' }).click();
+    await expect(total).toContainText('₹139');
+    await expect(page.getByText('Collection code')).toBeVisible();
+
+    // Closes with two: pay the normal fee
+    await orderAtTwoOfThree();
+    await page.getByRole('button', { name: 'Place order' }).click();
+    await page.getByRole('button', { name: 'Expire Pool Window' }).click();
+    await expect(page.getByText('Pool closed with 2 of 3')).toBeVisible();
+    await page.screenshot({ path: `${SHOTS_DIR}/14-pool-closed-choice-1440.png` });
+    await page.getByRole('button', { name: 'Pay normal ₹20 delivery fee' }).click();
+    await expect(total).toContainText('₹159');
+    await expect(page.getByText('Collection code')).toBeVisible();
+
+    // Closes with two: cancel for free
+    await orderAtTwoOfThree();
+    await page.getByRole('button', { name: 'Place order' }).click();
+    await page.getByRole('button', { name: 'Expire Pool Window' }).click();
+    await page.getByRole('button', { name: 'Cancel for free' }).click();
+    await expect(page.getByText('Order cancelled', { exact: true })).toBeVisible();
+    await expect(total).toContainText('₹0');
+
+    // Closes before the order is placed: the same choice is in the cart
+    await orderAtTwoOfThree();
+    await page.getByRole('button', { name: 'Expire Pool Window' }).click();
+    await expect(page.getByRole('button', { name: 'Place order' })).toBeDisabled();
+    await page.screenshot({ path: `${SHOTS_DIR}/15-cart-pool-closed-1440.png` });
+    await page.getByRole('button', { name: 'Pay normal ₹20 delivery fee' }).click();
+    await expect(page.getByRole('button', { name: 'Place order' })).toBeEnabled();
+    await expect(total).toContainText('₹159');
+  });
+
   test('honors prefers-reduced-motion cleanly', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
@@ -208,7 +265,7 @@ test.describe('Swiggy Campus Mode — Mobile E2E, Accessibility & Visual QA', ()
     await expect(page.getByRole('dialog')).not.toBeVisible();
   });
 
-  test('renders desktop 1440x900 presenter stage with Fest Mode toggle and live local MCP fixture status', async ({
+  test('renders desktop 1440x900 presenter stage with Fest Mode toggle and simulated MCP panel', async ({
     page,
   }, info) => {
     test.skip(info.project.name !== 'mobile-390', 'Desktop capture runs once');
@@ -219,8 +276,9 @@ test.describe('Swiggy Campus Mode — Mobile E2E, Accessibility & Visual QA', ()
     await page.reload();
 
     await expect(page.getByText('Swiggy Campus Mode · Presenter Controls')).toBeVisible();
-    await expect(page.getByText('local-fixture')).toBeVisible({ timeout: 8000 });
-    await expect(page.getByText('disabled (local fixtures)')).toBeVisible();
+    await expect(page.getByText('This app does not connect to Swiggy.')).toBeVisible();
+    await page.getByRole('button', { name: 'Search outlets' }).click();
+    await expect(page.getByText('search_restaurants', { exact: true })).toBeVisible();
 
     await page.getByRole('navigation', { name: 'Primary Swiggy navigation' }).getByRole('button', { name: /^Campus/i }).click();
     const dialogBox = await page.getByRole('dialog').boundingBox();
@@ -228,10 +286,10 @@ test.describe('Swiggy Campus Mode — Mobile E2E, Accessibility & Visual QA', ()
     expect(dialogBox!.width).toBeLessThanOrEqual(392);
     await page.screenshot({ path: `${SHOTS_DIR}/12-desktop-sheet-1440.png` });
 
-    await page.getByRole('button', { name: /Verify & Unlock BITS Pilani/i }).click();
+    await page.getByRole('button', { name: /Verify & Unlock BITS Goa/i }).click();
     await page.getByRole('button', { name: 'Fest Mode' }).click();
-    await expect(page.getByText('Oasis Fest Mode · Live')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Fest Bites · Rotunda Stall 4' })).toBeVisible();
+    await expect(page.getByText('Waves Fest Mode · Live')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Fest Bites · Stall 4' })).toBeVisible();
 
     await page.screenshot({ path: `${SHOTS_DIR}/11-desktop-fest-1440.png` });
   });

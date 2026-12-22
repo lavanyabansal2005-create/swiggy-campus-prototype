@@ -1,18 +1,14 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { z } from 'zod';
-import { campusCatalog, campusStatus } from './fixtures.mjs';
+import { runSimulatedTool, simulatedTools } from './fixtures.mjs';
 
-const server = new McpServer({ name: 'campus-local-fixtures', version: '0.0.0' });
+const server = new McpServer({ name: 'campus-simulated-tools', version: '0.0.0' });
 
-server.registerTool('campus_fixture_status', {
-  description: 'Report the local synthetic fixture mode and enabled domains.',
-  inputSchema: {},
-}, () => ({ content: [{ type: 'text', text: JSON.stringify(campusStatus()) }] }));
-
-server.registerTool('campus_fixture_catalog', {
-  description: 'Return one synthetic catalog sample for a supported domain.',
-  inputSchema: { domain: z.enum(['food', 'instamart', 'dineout', 'scenes']) },
-}, ({ domain }) => ({ content: [{ type: 'text', text: JSON.stringify(campusCatalog(domain)) }] }));
+for (const { name } of simulatedTools) {
+  server.registerTool(name, {
+    description: `Simulated ${name}. Returns fixed sample data and never contacts Swiggy.`,
+    inputSchema: {},
+  }, () => ({ content: [{ type: 'text', text: JSON.stringify(runSimulatedTool(name)) }] }));
+}
 
 await server.connect(new StdioServerTransport());

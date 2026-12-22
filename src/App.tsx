@@ -19,9 +19,9 @@ import { OrderTrackingView } from './components/OrderTrackingView';
 import { PresenterPanel } from './components/PresenterPanel';
 import { VendorMenuView } from './components/VendorMenuView';
 import {
-  CAMPUS_OPTIONS,
   DEFAULT_STUDENT_CONTEXT,
   FRIEND_PICKS,
+  getCampus,
   INITIAL_HOSTEL_POOLS,
   INITIAL_REWARD_ENTRIES,
   PICKUP_SLOTS,
@@ -29,18 +29,19 @@ import {
   SYNTHETIC_REORDER_HISTORY,
   VENDORS,
 } from './data/fixtures';
-import { fetchMcpCatalog, fetchMcpStatus } from './domain/mcpClient';
 import {
   addSyntheticPeerToPool,
   advancePoolClock,
   calculateBill,
   formatRupees,
   getCartEntryAddonPaise,
+  isPoolThresholdMet,
   joinPoolOnce,
   REFERRAL_BONUS_POINTS,
   REWARD_POINTS_PER_ORDER,
   REWARD_REDEEM_THRESHOLD,
 } from './domain/pricing';
+import { runSimulatedTool } from '../server/fixtures.mjs';
 import type {
   BottomTab,
   CampusStudentContext,
@@ -49,15 +50,16 @@ import type {
   DemoScenario,
   FulfillmentMode,
   HostelPool,
-  McpReceipt,
   MenuItem,
   OrderStatus,
   RewardEntry,
   SimulatedOrder,
+  SimulatedToolResult,
   StudyBooking,
+  Vendor,
 } from './types/campus';
 
-const STORAGE_KEY = 'swiggy-campus-v2';
+const STORAGE_KEY = 'swiggy-campus-v3';
 
 type ScreenMode =
   | { kind: 'tabs' }
@@ -124,9 +126,9 @@ export function App() {
   const [instamartOpen, setInstamartOpen] = useState(false);
   const [studyTablesOpen, setStudyTablesOpen] = useState(false);
 
-  // Live polite announcement & MCP diagnostic receipt
+  // Live polite announcement & last simulated tool result (presenter panel only)
   const [statusMessage, setStatusMessage] = useState('');
-  const [mcpReceipt, setMcpReceipt] = useState<McpReceipt | null>(null);
+  const [toolResult, setToolResult] = useState<SimulatedToolResult | null>(null);
   const orderCounterRef = useRef(501);
   const viewportRef = useRef<HTMLDivElement | null>(null);
 
@@ -140,16 +142,6 @@ export function App() {
       // ignore
     }
   }, [student, scenario, favorites]);
-
-  useEffect(() => {
-    let active = true;
-    fetchMcpStatus().then(receipt => {
-      if (active) setMcpReceipt(receipt);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (viewportRef.current) {
@@ -189,7 +181,7 @@ export function App() {
   };
 
   const handleVerifyStudent = (campusId: string, hostelZone: string, dropPoint: string) => {
-    const campus = CAMPUS_OPTIONS.find(c => c.id === campusId) ?? CAMPUS_OPTIONS[0];
+    const campus = getCampus(campusId);
     setStudent(prev => ({
       ...prev,
       verified: true,
@@ -207,7 +199,7 @@ export function App() {
   };
 
   const handleUpdateContext = (campusId: string, hostelZone: string, dropPoint: string) => {
-    const campus = CAMPUS_OPTIONS.find(c => c.id === campusId) ?? CAMPUS_OPTIONS[0];
+    const campus = getCampus(campusId);
     setStudent(prev => ({
       ...prev,
       campusId: campus.id,
@@ -220,18 +212,18 @@ export function App() {
     announce(`Updated campus drop point to ${dropPoint}`);
   };
 
+  const defaultFulfillmentFor = (vendor: Vendor): FulfillmentMode => {
+    if (vendor.isFestVendor) return 'pickup';
+    if (vendor.supportsPool) {
+      return pools.find(p => p.id === vendor.poolId)?.status === 'expired' ? 'delivery' : 'pool';
+    }
+    return vendor.supportsPickup ? 'pickup' : 'delivery';
+  };
+
   const handleOpenVendor = (vendorId: string) => {
     const vendor = VENDORS.find(v => v.id === vendorId);
     if (!vendor) return;
-    if (vendor.isFestVendor) {
-      setFulfillment('pickup');
-    } else if (vendor.supportsPool) {
-      setFulfillment('pool');
-    } else if (vendor.supportsPickup) {
-      setFulfillment('pickup');
-    } else {
-      setFulfillment('delivery');
-    }
+    setFulfillment(defaultFulfillmentFor(vendor));
     setScreen({ kind: 'vendor', vendorId });
   };
 
@@ -257,10 +249,7 @@ export function App() {
       ]);
       setCartVendorId(item.vendorId);
       const nextVendor = VENDORS.find(v => v.id === item.vendorId);
-      if (nextVendor?.isFestVendor) setFulfillment('pickup');
-      else if (nextVendor?.supportsPool) setFulfillment('pool');
-      else if (nextVendor?.supportsPickup) setFulfillment('pickup');
-      else setFulfillment('delivery');
+      if (nextVendor) setFulfillment(defaultFulfillmentFor(nextVendor));
       announce(`Started new cart for ${nextVendor?.name ?? 'restaurant'} with ${item.name}`);
       return;
     }
@@ -320,19 +309,37 @@ export function App() {
     setFulfillment('pool');
     setPoolSheetId(null);
     setScreen({ kind: 'vendor', vendorId: targetPool.vendorId });
-    announce(`Joined Hostel Pool for ${targetPool.vendorName} — FREE delivery unlocked`);
+    announce(`Joined Hostel Pool for ${targetPool.vendorName} — delivery is free once 3 join`);
   };
 
   const handleSimulatePoolFill = (poolId?: string) => {
     const id = poolId ?? pools[0]?.id;
     if (!id) return;
-    setPools(prev =>
-      prev.map(p => {
-        if (p.id !== id) return p;
-        return addSyntheticPeerToPool(p, p.targetParticipants);
-      }),
-    );
-    announce('3/3 hostelmates joined — FREE delivery + Extra ₹30 Pool discount unlocked');
+    const pool = pools.find(p => p.id === id);
+    if (!pool) return;
+    const filled = addSyntheticPeerToPool(pool, pool.targetParticipants);
+    if (!isPoolThresholdMet(filled)) return;
+    setPools(prev => prev.map(p => (p.id === id ? filled : p)));
+
+    // Orders already waiting on this pool now go ahead with free delivery.
+    const waiting = orders.filter(o => o.awaitingPool && o.poolId === id);
+    if (waiting.length > 0) {
+      setOrders(prev =>
+        prev.map(o =>
+          o.awaitingPool && o.poolId === id
+            ? {
+                ...o,
+                awaitingPool: false,
+                poolThresholdMet: true,
+                deliveryFeePaise: 0,
+                totalPaise: o.totalPaise - o.deliveryFeePaise,
+              }
+            : o,
+        ),
+      );
+      setTotalSavedPaise(prev => prev + waiting.reduce((sum, o) => sum + o.deliveryFeePaise, 0));
+    }
+    announce('3/3 hostelmates joined — free delivery unlocked');
   };
 
   const handleAdvanceClock = () => {
@@ -342,7 +349,26 @@ export function App() {
 
   const handleExpirePool = () => {
     setPools(prev => prev.map((p, idx) => (idx === 0 ? advancePoolClock(p, p.cutoffSecondsRemaining + 10) : p)));
-    announce('Primary Hostel Pool bonus window closed — free delivery remains active');
+    announce('Hostel Pool window closed');
+  };
+
+  // The pool closed short: the student agreed to pay the normal delivery fee.
+  const handleKeepUnfilledOrder = (orderId: string) => {
+    setOrders(prev =>
+      prev.map(o => (o.id === orderId ? { ...o, awaitingPool: false, fulfillment: 'delivery' as const } : o)),
+    );
+    announce('Order confirmed with the normal delivery fee');
+  };
+
+  const handleCancelUnfilledOrder = (orderId: string) => {
+    const order = orders.find(o => o.id === orderId);
+    if (!order?.awaitingPool) return;
+    setOrders(prev =>
+      prev.map(o => (o.id === orderId ? { ...o, awaitingPool: false, status: 'cancelled' as const } : o)),
+    );
+    setRewardEntries(prev => prev.filter(e => e.id !== `rew-redeem-${orderId}`));
+    setTotalSavedPaise(prev => prev - order.itemSavingsPaise - order.rewardDiscountPaise);
+    announce('Order cancelled for free. You were not charged.');
   };
 
   const handleClaimReferralBonus = () => {
@@ -407,15 +433,15 @@ export function App() {
       destinationLabel:
         fulfillment === 'pickup'
           ? vendor.pickupCounter ?? vendor.locality
-          : `${student.hostelZone} · ${student.dropPoint.replace(/^Gandhi Bhawan\s+/i, '').replace(/^Krishna Gate\s+/i, 'Gate ').replace(/^Meera Gate\s+/i, 'Gate ').replace(/^Vyas\s+/i, '')}`,
+          : `${student.hostelZone} · ${student.dropPoint}`,
       pickupSlot: fulfillment === 'pickup' ? pickupSlot : undefined,
       pickupCode,
       poolId: fulfillment === 'pool' ? effectivePool?.id : undefined,
       poolThresholdMet: bill.poolThresholdMet,
+      awaitingPool: fulfillment === 'pool' && !bill.poolThresholdMet,
       subtotalPaise: bill.subtotalPaise,
       itemSavingsPaise: bill.itemDealSavingsPaise,
       deliveryFeePaise: bill.deliveryFeePaise,
-      poolBonusDiscountPaise: bill.poolBonusDiscountPaise,
       platformFeePaise: bill.platformFeePaise,
       rewardDiscountPaise: bill.rewardDiscountPaise,
       totalPaise: bill.totalPaise,
@@ -451,7 +477,7 @@ export function App() {
     const orderFlow: OrderStatus[] = ['placed', 'preparing', 'ready', 'completed'];
     setOrders(prev =>
       prev.map(o => {
-        if (o.id !== orderId) return o;
+        if (o.id !== orderId || o.awaitingPool) return o;
         const idx = orderFlow.indexOf(o.status);
         if (idx === -1 || idx >= orderFlow.length - 1) return o;
         const nextStatus = orderFlow[idx + 1];
@@ -532,10 +558,9 @@ export function App() {
     announce('Cancelled Study Table reservation');
   };
 
-  const handleRefreshMcp = async (domain: 'food' | 'instamart' | 'dineout' | 'scenes') => {
-    const receipt = await fetchMcpCatalog(domain);
-    setMcpReceipt(receipt);
-    announce(`Fetched ${domain} fixture via ${receipt.source}`);
+  const handleRunSimulatedTool = (tool: string) => {
+    setToolResult(runSimulatedTool(tool));
+    announce(`Simulated ${tool} with sample data`);
   };
 
   const handleResetDemo = () => {
@@ -559,6 +584,7 @@ export function App() {
     setReferralClaimed(false);
     setOrders(SYNTHETIC_REORDER_HISTORY);
     setStudyBookings([]);
+    setToolResult(null);
     setTotalSavedPaise(11000);
     setVerifyOpen(false);
     setPoolSheetId(null);
@@ -649,11 +675,11 @@ export function App() {
                 onOpenVendor={handleOpenVendor}
                 onOpenInstamart={() => {
                   setInstamartOpen(true);
-                  handleRefreshMcp('instamart');
+                  handleRunSimulatedTool('search_products');
                 }}
                 onOpenStudyTables={() => {
                   setStudyTablesOpen(true);
-                  handleRefreshMcp('dineout');
+                  handleRunSimulatedTool('search_restaurants_dineout');
                 }}
                 onToggleFavorite={id =>
                   setFavorites(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]))
@@ -721,6 +747,10 @@ export function App() {
             {screen.kind === 'tracking' && activeTrackingOrder && (
               <OrderTrackingView
                 order={activeTrackingOrder}
+                pool={pools.find(p => p.id === activeTrackingOrder.poolId) ?? null}
+                onInviteHostelmates={handleSimulatePoolFill}
+                onPayNormalFee={handleKeepUnfilledOrder}
+                onCancelFree={handleCancelUnfilledOrder}
                 onAdvanceStatus={handleAdvanceOrderStatus}
                 onBackToCampus={() => {
                   setActiveTab('campus');
@@ -747,9 +777,9 @@ export function App() {
                     ? 'Skip-Queue Pickup'
                     : fulfillment === 'pool'
                       ? miniBill.poolThresholdMet
-                        ? 'FREE del + ₹30 Pool off'
-                        : 'Hostel Pool · FREE del'
-                      : 'Gate drop'}
+                        ? 'Hostel Pool · FREE delivery'
+                        : 'Hostel Pool · FREE at 3/3'
+                      : 'Hostel gate delivery'}
                 </div>
               </div>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13.5, fontWeight: 800 }}>
@@ -778,7 +808,7 @@ export function App() {
           scenario={scenario}
           primaryPool={pools[0] ?? null}
           activeOrder={activeTrackingOrder}
-          mcpReceipt={mcpReceipt}
+          toolResult={toolResult}
           onSelectScenario={s => {
             setScenario(s);
             announce(`Switched scenario to ${s}`);
@@ -789,7 +819,7 @@ export function App() {
           onAdvanceOrder={() => {
             if (activeTrackingOrder) handleAdvanceOrderStatus(activeTrackingOrder.id);
           }}
-          onRefreshMcp={handleRefreshMcp}
+          onRunSimulatedTool={handleRunSimulatedTool}
           onResetDemo={handleResetDemo}
         />
 

@@ -1,18 +1,25 @@
-import { RefreshCw, RotateCcw, Server, Sparkles } from 'lucide-react';
+import { Database, RotateCcw, Sparkles } from 'lucide-react';
 import { formatCountdown, getPoolParticipantCount } from '../domain/pricing';
-import type { DemoScenario, HostelPool, McpReceipt, SimulatedOrder } from '../types/campus';
+import type { DemoScenario, HostelPool, SimulatedOrder, SimulatedToolResult } from '../types/campus';
+
+const FOOD_TOOLS = [
+  { name: 'search_restaurants', label: 'Search outlets' },
+  { name: 'get_restaurant_menu', label: 'Get menu' },
+  { name: 'update_food_cart', label: 'Update cart' },
+  { name: 'track_food_order', label: 'Track order' },
+];
 
 interface PresenterPanelProps {
   scenario: DemoScenario;
   primaryPool: HostelPool | null;
   activeOrder: SimulatedOrder | null;
-  mcpReceipt: McpReceipt | null;
+  toolResult: SimulatedToolResult | null;
   onSelectScenario: (s: DemoScenario) => void;
   onFillPool: () => void;
   onAdvanceClock: () => void;
   onExpirePool: () => void;
   onAdvanceOrder: () => void;
-  onRefreshMcp: (domain: 'food' | 'instamart' | 'dineout' | 'scenes') => void;
+  onRunSimulatedTool: (tool: string) => void;
   onResetDemo: () => void;
 }
 
@@ -20,13 +27,13 @@ export function PresenterPanel({
   scenario,
   primaryPool,
   activeOrder,
-  mcpReceipt,
+  toolResult,
   onSelectScenario,
   onFillPool,
   onAdvanceClock,
   onExpirePool,
   onAdvanceOrder,
-  onRefreshMcp,
+  onRunSimulatedTool,
   onResetDemo,
 }: PresenterPanelProps) {
   const poolCount = primaryPool ? getPoolParticipantCount(primaryPool) : 0;
@@ -92,7 +99,7 @@ export function PresenterPanel({
           <button
             type="button"
             className="presenter-btn"
-            disabled={!activeOrder || activeOrder.status === 'completed'}
+            disabled={!activeOrder || activeOrder.awaitingPool || activeOrder.status === 'completed' || activeOrder.status === 'cancelled'}
             onClick={onAdvanceOrder}
           >
             Move Order Stage
@@ -101,49 +108,29 @@ export function PresenterPanel({
       </div>
 
       <div className="presenter-section">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span className="presenter-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <Server size={12} aria-hidden="true" />
-            Local MCP Fixture Status
-          </span>
-          <button
-            type="button"
-            className="presenter-btn"
-            style={{ minHeight: 26, padding: '2px 8px', fontSize: 11 }}
-            onClick={() => onRefreshMcp('food')}
-          >
-            <RefreshCw size={11} style={{ marginRight: 4, verticalAlign: 'middle' }} aria-hidden="true" />
-            Call MCP
-          </button>
-        </div>
+        <span className="presenter-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <Database size={12} aria-hidden="true" />
+          Swiggy MCP · Simulated
+        </span>
         <div className="mcp-receipt-box">
-          <div>
-            <span className="mcp-receipt-dot" aria-hidden="true" />
-            <strong>{mcpReceipt ? mcpReceipt.mode : 'Checking local MCP adapter…'}</strong>
-          </div>
+          <strong>Simulated with sample data. This app does not connect to Swiggy.</strong>
           <div style={{ marginTop: 4, color: '#9ba1b0' }}>
-            Transactions: <strong>{mcpReceipt?.transactions ? 'enabled' : 'disabled (local fixtures)'}</strong>
+            {toolResult ? (
+              <>
+                <code>{toolResult.tool}</code> (simulated)
+                <div style={{ marginTop: 3 }}>{toolResult.summary}</div>
+              </>
+            ) : (
+              'Tool names mirror Swiggy’s published MCP tools. Pick one to see its sample result.'
+            )}
           </div>
-          {mcpReceipt && (
-            <>
-              <div style={{ marginTop: 3 }}>
-                Tool: <code>{mcpReceipt.tool}</code>
-                {mcpReceipt.domain ? ` (${mcpReceipt.domain})` : ''}
-              </div>
-              <div style={{ marginTop: 3 }}>{mcpReceipt.summary}</div>
-              <div style={{ marginTop: 3, fontSize: 10.5, color: '#8a91a2' }}>
-                Source: {mcpReceipt.source}
-              </div>
-            </>
-          )}
         </div>
         <div className="presenter-btn-grid2">
-          <button type="button" className="presenter-btn" onClick={() => onRefreshMcp('instamart')}>
-            Query Instamart
-          </button>
-          <button type="button" className="presenter-btn" onClick={() => onRefreshMcp('dineout')}>
-            Query Dineout
-          </button>
+          {FOOD_TOOLS.map(tool => (
+            <button key={tool.name} type="button" className="presenter-btn" onClick={() => onRunSimulatedTool(tool.name)}>
+              {tool.label}
+            </button>
+          ))}
         </div>
       </div>
 
